@@ -85,13 +85,13 @@ def find_cqc(cqc_root, cqc_sample, batch, wafer, pos, temps=None):
 def discover(sqc_root):
     """Return sensor inputs directly under one selected SQC batch directory."""
     sensors = []
-    batch_match = re.fullmatch(r"([12])(?:st|nd)_batch_SQC", sqc_root.name)
+    batch_match = re.fullmatch(r"([123])(?:st|nd)_batch_SQC", sqc_root.name)
     if not batch_match:
         raise SystemExit(
             f"sqc_folder must point to a batch directory named "
-            f"1st_batch_SQC or 2nd_batch_SQC: {sqc_root}"
+            f"1st_batch_SQC, 2nd_batch_SQC or 3nd_batch_SQC: {sqc_root}"
         )
-    generation = "1st" if batch_match.group(1) == "1" else "2nd"
+    generation = {"1": "1st", "2": "2nd", "3": "3nd"}[batch_match.group(1)]
     for sensor_dir in sorted(sqc_root.glob("B*/W*_P*/SweepVoltage0")):
         match = re.fullmatch(r"W(\d+)_P(\d+)", sensor_dir.parent.name)
         if not match:

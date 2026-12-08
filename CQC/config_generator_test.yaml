@@ -1,0 +1,10 @@
+main_path: /lustrefs/atlas/SUSY/users/liaocx/HGTD/
+mode: ihep
+wafer_folder: test_fold/2nd_batch_95
+script_folder: HGTD-analysis/CQC/jobs
+run_local: HGTD-analysis/CQC/run_local.py
+log_folder: HGTD-analysis/CQC/job_logs
+temp_file: test_fold/2nd_batch_95/wafer_temperature_template.csv
+root_macro: HGTD-analysis/CQC/Card52_v3.C
+output_path: HGTD-analysis/CQC/results
+hep_sub_options: -wt short

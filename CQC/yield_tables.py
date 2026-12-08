@@ -4,7 +4,8 @@ import csv
 import re
 from pathlib import Path
 
-MAIN_PATH = Path("/eos/user/l/liaoc/public/HGTD_sensor")
+#MAIN_PATH = Path("/eos/user/l/liaoc/public/HGTD_sensor")
+MAIN_PATH = Path("/lustrefs/atlas/SUSY/users/liaocx/HGTD")
 
 
 def resolve_path(path):

@@ -410,6 +410,123 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
 
     c4->SaveAs(out + "IVCurve_Sensor.pdf");
 
+    // ---------- 3.5 CQC 通道 vs SQC 逐 pad IV 对比：每通道一个 PDF，左 1 条 CQC(÷15)，右内部 13 条 SQC pad ----------
+    // 通道 ch 对应第 ch 列 (idx-1)%15+1 == ch，与 hime 列平均约定一致
+    // 暂时排除外圈 pad（行 1/15）：每列只画内部行 2-14；第 1/15 列整列属外圈，右图画提示文字
+    // 注意：TPDF 对 90° 旋转文字渲染有字距 bug（字符重叠），因此这里全部使用横排文字，
+    // 风格与 IVCurve_Sensor.pdf 一致（无网格、无竖排 y 轴标题、单位横排在左上角）
+    for (int ch = 1; ch <= 15; ++ch) {
+        TCanvas* c5 = new TCanvas(Form("c5_%d", ch), Form("IV CQC vs SQC CH%d", ch), 1200, 600);
+        c5->Divide(2, 1);
+        TLatex* lab5 = new TLatex();
+        lab5->SetNDC();
+        lab5->SetTextFont(42);
+
+        // --- 左：CQC 通道电流 ÷15 折算成每 pad 等效 ---
+        c5->cd(1);
+        gPad->SetLogy(1);
+        TH1F* hf5 = gPad->DrawFrame(0., 1e-11, 220., 1e-5);
+        hf5->GetXaxis()->SetTitle("Bias (V)");
+        TGraph* gCqc = new TGraph(Form(addIME, ch), "%lg,%lg");
+        int Nc = gCqc->GetN();
+        if (Nc) {
+            double* vx = gCqc->GetX(); double* vy = gCqc->GetY();
+            for (int k = 0; k < Nc; ++k) { vx[k] = std::abs(vx[k]); vy[k] = std::abs(vy[k]) / 15.; }
+            gCqc->SetLineColor(kRed);
+            gCqc->SetLineWidth(2);
+            gCqc->Draw("same L");
+        }
+        lab5->SetTextSize(0.05);
+        lab5->SetTextAlign(22);
+        lab5->DrawLatex(0.50, 0.93, Form("CQC CH%d / 15", ch));
+        lab5->SetTextSize(0.032);
+        lab5->SetTextAlign(11);
+        lab5->DrawLatex(0.03, 0.93, "I (A)");
+
+        // --- 右：SQC 第 ch 列的内部 13 个 pad（行 2-14；外圈行 1/15 暂时排除）+ 内部列平均（黑虚线）---
+        c5->cd(2);
+        gPad->SetLogy(1);
+        TH1F* hf5b = gPad->DrawFrame(0., 1e-11, 220., 1e-5);
+        hf5b->GetXaxis()->SetTitle("Bias (V)");
+        TGraph* padg[15] = { 0 };
+        int Nmax = 0;
+        int nPad = 0;
+        // 13 种高对比度颜色（显式 RGB，白底清晰可见；ROOT 内建色 8-15 及 +1/+2 变体偏浅不可用）
+        int col13[13];
+        int rgb13[13][3] = {
+            {215, 48, 39},   {43, 131, 186},  {35, 139, 69},   {197, 27, 125},
+            {0, 150, 200},   {252, 140, 20},  {127, 180, 0},   {0, 140, 120},
+            {60, 90, 200},   {230, 80, 140},  {140, 60, 200},  {160, 100, 0},
+            {80, 160, 60}
+        };
+        for (int i = 0; i < 13; ++i) col13[i] = TColor::GetColor(rgb13[i][0], rgb13[i][1], rgb13[i][2]);
+        if (ch >= 2 && ch <= 14) {   // 第 1/15 列整列属外圈，无内部 pad
+            for (int r = 1; r <= 13; ++r) {   // r=1..13 对应行 14..2；r=0/14 是外圈行 15/1
+                int idx = ch + 15 * r;
+                TGraph* gp = new TGraph(Form(addIHEP, idx), "%lg,%*lg,%lg");
+                int N = gp->GetN();
+                if (!N) { delete gp; continue; }
+                double* vx = gp->GetX(); double* vy = gp->GetY();
+                for (int k = 0; k < N; ++k) { vx[k] = std::abs(vx[k]); vy[k] = std::abs(vy[k]); }
+                if (N > Nmax) Nmax = N;
+                gp->SetLineColor(col13[r - 1]);
+                gp->SetLineWidth(1);
+                gp->Draw("same L");
+                padg[r] = gp;
+                ++nPad;
+            }
+        }
+        lab5->SetTextSize(0.05);
+        lab5->SetTextAlign(22);
+        lab5->DrawLatex(0.50, 0.93, Form("SQC inner pads, col %d", ch));
+        lab5->SetTextSize(0.032);
+        lab5->SetTextAlign(11);
+        lab5->DrawLatex(0.03, 0.93, "I (A)");
+        if (nPad > 0) {
+            TGraph* gMean = nullptr;
+            if (Nmax > 0) {
+                double* sx = new double[Nmax];
+                double* sy = new double[Nmax];
+                int* cn = new int[Nmax];
+                for (int k = 0; k < Nmax; ++k) { sx[k] = 0; sy[k] = 0; cn[k] = 0; }
+                for (int r = 1; r <= 13; ++r) {
+                    if (!padg[r]) continue;
+                    int N = padg[r]->GetN();
+                    for (int k = 0; k < N && k < Nmax; ++k) {
+                        double x, y; padg[r]->GetPoint(k, x, y);
+                        sx[k] = x; sy[k] += y; ++cn[k];
+                    }
+                }
+                gMean = new TGraph(Nmax);
+                int m = 0;
+                for (int k = 0; k < Nmax; ++k) if (cn[k]) gMean->SetPoint(m++, sx[k], sy[k] / cn[k]);
+                delete[] sx; delete[] sy; delete[] cn;
+                gMean->SetLineColor(kBlack);
+                gMean->SetLineStyle(2);
+                gMean->SetLineWidth(1);
+                gMean->Draw("same L");
+            }
+            // 图例放右下角空白区（低电流、高偏压），3 列紧凑白底，底边避开 x 轴刻度/标题
+            TLegend* lg2 = new TLegend(0.60, 0.11, 0.98, 0.40);
+            lg2->SetNColumns(3);
+            lg2->SetBorderSize(1);
+            lg2->SetTextSize(0.028);
+            lg2->SetTextFont(42);
+            for (int r = 1; r <= 13; ++r) if (padg[r]) lg2->AddEntry(padg[r], Form("r%d", 15 - r), "l");
+            if (gMean) lg2->AddEntry(gMean, "mean", "l");
+            lg2->Draw();
+        } else {
+            // 第 1/15 列整列都是外圈，无内部 pad
+            lab5->SetTextSize(0.04);
+            lab5->SetTextAlign(22);
+            lab5->DrawLatex(0.50, 0.45, "outer-ring column:");
+            lab5->DrawLatex(0.50, 0.37, "all pads excluded");
+        }
+
+        c5->SaveAs(Form("%sIVCQCvsSQC_CH%02d_Sensor.pdf", out.Data(), ch));
+    }
+    std::cout << "15 per-channel IV PDFs saved: IVCQCvsSQC_CH01..15_Sensor.pdf" << std::endl;
+
     // ---------- 4. 打印汇总 ----------
     std::cout << "ProbeCard  Vbd min = " << ProbeVbdMin20d << std::endl;
     std::cout << "Needle     Vbd min = " << NeedleVbdMin20d << std::endl;
