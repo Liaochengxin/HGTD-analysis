@@ -73,7 +73,7 @@ lsetup 'root 6.40.02-x86_64-el9-gcc15-opt'
 | `cqc_folder` | 首选的解压 CQC batch，包含温度表 |
 | `cqc_fallback_folder` | 可选的旧 CQC 数据，用于精确匹配或 placeholder |
 | `temp_file` | CQC 晶圆温度表 |
-| `tn` | 针台温度（°C），当前假设为 20°C |
+| `tn` | SQC 恒温箱温度（°C），本次三批均控制在 20°C |
 | `root_version` | 集群 worker 加载的 ROOT 版本，与 CQC 一致 |
 | `output_path` | 本地和集群共用的结果目录 |
 | `job_folder` | 生成的作业提交包目录；其最后一级目录名默认作为 CERN HTCondor batch 名称 |
@@ -146,7 +146,7 @@ cd HGTD-analysis/SQC/jobs
 
 宏对每个探卡通道以 7.5 µA 为阈值，对每个针台 pad 以 0.5 µA 为阈值，通过线性插值计算 Vbd，并用 `Vbd(20°C) = Vbd − (T−20) × 1.1 V/°C` 校正到 20°C。随后分别在 `0.8 × VbdMin` 偏压下计算漏电流，并生成 Vbd / 漏电流地图、直方图、I-V 叠图和 `crosscheck.csv`。
 
-`crosscheck.csv` 包含 `ProbeCard`、`Needle`、`Needle(inner)` 和 `Needle(inner2)` 四组。`Valid` 表示落在 165–195 V 范围内的数量（ProbeCard 为 15 个通道，Needle 为 225 个 pad），不代表良好 pad 比例。当前 `tn: 20.0` 是针台温度假设；若有实测温度，应更新后重新运行。
+`crosscheck.csv` 包含 `ProbeCard`、`Needle`、`Needle(inner)` 和 `Needle(inner2)` 四组。`Valid` 表示落在 165–195 V 范围内的数量（ProbeCard 为 15 个通道，Needle 为 225 个 pad），不代表良好 pad 比例。本次三批的 `tn: 20.0` 对应 SQC 恒温箱控制温度。
 
 每个 sensor 的 ROOT 文件保存两个 TTree。`SQC_results` 每个 SQC pad 一条 entry（共 225 条），包含 `pad_position`（与输入文件 `1-<position>.csv` 的编号一致）、`vbd_corrected_20C_V` 和 `leakage_current_A`。`CQC_results` 保存该 sensor 对应的 CQC channel 数据，每个 channel 一条 entry，包含 `channel_id`、修正到 20°C 的 `vbd_corrected_20C_V` 和 `leakage_current_A`。这些值来自本次 SQC 计算已读取的 CQC channel 曲线；CQC leakage current 是在 `0.8 × ProbeCard VbdMin` 处线性插值得到的值，SQC pad leakage current 则在 `0.8 × Needle VbdMin` 处插值得到。Vbd、leakage map、直方图和 I-V 图导出为 PDF，放在 ROOT 文件旁边。
 

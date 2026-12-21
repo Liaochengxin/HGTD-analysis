@@ -1,0 +1,7 @@
+group,batch,n_sensors,mean_dv_sum15_V
+~2.55uA,1st,1,13.204
+~2.55uA,2nd,23,7.615
+~10uA,1st,24,7.655
+~10uA,2nd,17,7.504
+~10uA,3rd,11,5.027
+late-BD/unclamped,1st,5,12.257

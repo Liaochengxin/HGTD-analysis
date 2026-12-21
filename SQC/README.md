@@ -89,7 +89,7 @@ job, and output paths are relative to it. Key settings:
 | `cqc_folder` | Primary extracted CQC batch, including its temperature table |
 | `cqc_fallback_folder` | Optional older CQC data for exact or placeholder matching |
 | `temp_file` | CQC wafer temperature table |
-| `tn` | Needle-station temperature in °C; currently assumed to be 20°C |
+| `tn` | SQC chamber temperature in °C, controlled at 20°C for these three batches |
 | `root_version` | ROOT release loaded on cluster workers; aligned with CQC |
 | `output_path` | Shared result directory for local and cluster jobs |
 | `job_folder` | Generated submission package directory; its final directory name is the default CERN HTCondor batch name |
@@ -194,8 +194,7 @@ histograms, overlaid I-V curves, and `crosscheck.csv`.
 `crosscheck.csv` has four groups: `ProbeCard`, `Needle`, `Needle(inner)`, and
 `Needle(inner2)`. `Valid` is a count in the 165–195 V acceptance interval
 (15 channels for ProbeCard, 225 pads for Needle); it is not a good-pad
-fraction. The configured needle temperature `tn: 20.0` is an assumption and
-should be updated if the measured station temperature is known.
+fraction. The configured `tn: 20.0` matches the controlled SQC chamber temperature for these three batches.
 
 Each sensor ROOT file contains two TTrees. `SQC_results` has one entry per SQC
 pad (225 entries): `pad_position` (matching the `1-<position>.csv` input),

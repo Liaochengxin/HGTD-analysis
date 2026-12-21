@@ -1,0 +1,4 @@
+variant,n,mean_V,rms_V,max_abs_V
+SQC pad-avg @0.5$\mu$A,1215,0.101,0.027,0.193
+SQC sum15 @7.5$\mu$A,1197,0.094,0.055,0.371
+CQC @7.5$\mu$A,1215,0.315,0.170,0.860
