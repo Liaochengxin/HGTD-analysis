@@ -5,6 +5,8 @@
 
 #include "../SQC/SQCAnalysis.h"
 #include <TH2.h>
+#include <TColor.h>
+#include <TLine.h>
 #include <TMath.h>
 #include <TLatex.h>
 #include <TLegend.h>
@@ -28,6 +30,21 @@
 
 #define WAFER REPLACE_WAFERNUM
 #define SENSOR REPLACE_SENSORNUM
+
+// Solid black cell borders, matching the standalone SQC maps. The map
+// histograms are 31 bins wide: ProbeCard bins 1-15 (x 0-15), empty gap bin
+// 16, Needle bins 17-31 (x 16-31); both panels span y 0-15.
+static void draw_pad_grid() {
+    TLine line;
+    line.SetLineColor(kBlack);
+    line.SetLineWidth(2);
+    for (int k = 0; k <= 15; ++k) {
+        line.DrawLine(k, 0, k, 15);        // ProbeCard column borders
+        line.DrawLine(16 + k, 0, 16 + k, 15);  // Needle column borders
+        line.DrawLine(0, k, 15, k);        // row borders, ProbeCard side
+        line.DrawLine(16, k, 31, k);       // row borders, Needle side
+    }
+}
 
 void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
                                 TString addIME = "/mnt/d/HGTD/2nd/20WS0013600003/20WS2036000302-%d.csv", //ProbeCard IME
@@ -117,7 +134,6 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
     c00->SetRightMargin(0.17);
     TH2D* hV = new TH2D("hV", ";X;Y;V_{BD} [V]", 31, 0, 31, 15, 0, 15);
     hV->SetContour(30);
-    hV->GetZaxis()->SetRangeUser(0, Sup);
     hV->GetXaxis()->SetRange(1, 31);
     hV->GetXaxis()->SetNdivisions(-31);
     hV->GetXaxis()->SetLabelFont(42);
@@ -132,7 +148,6 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
     hV->GetZaxis()->SetLabelFont(42);
     hV->GetZaxis()->SetTitleOffset(1.5);
     hV->GetZaxis()->SetTitleFont(42);
-    hV->GetZaxis()->SetRangeUser(0, Sup);
     hV->SetStats(kFALSE);
     // Row/column labels matching the standalone SQC maps: row 1 at the top,
     // ProbeCard channels CH01-CH15, Needle columns 1-15.
@@ -153,11 +168,33 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
         int row = 15 - (idx - 1) / 15;
         hV->Fill(col + 15.5 - 0.5, row - 0.5, NeedleVbd[idx]);
     }
+    // Match the SQC map look: color range spans the actual Vbd data, not the
+    // zero-filled gap column (which would flatten everything into one band).
+    double vMin = 1e9, vMax = -1e9;
+    for (int i = 1; i <= 15; ++i) {
+        vMin = TMath::Min(vMin, ProbeVbd[i]);
+        vMax = TMath::Max(vMax, ProbeVbd[i]);
+    }
+    for (int idx = 1; idx <= 225; ++idx) {
+        vMin = TMath::Min(vMin, NeedleVbd[idx]);
+        vMax = TMath::Max(vMax, NeedleVbd[idx]);
+    }
+    hV->SetMinimum(vMin);
+    hV->SetMaximum(vMax);
+    // SQC palette: bright low end so the black pad labels stay readable.
+    double stops[] = {0., .5, 1.};
+    double red[]   = {.38, .35, 1.};
+    double green[] = {.62, .82, .93};
+    double blue[]  = {.98, .75, .28};
+    TColor::CreateGradientColorTable(3, stops, red, green, blue, 64);
     hV->Draw("COLZ");
+    draw_pad_grid();
     // 1. 探针卡 15×15
     TLatex* txt = new TLatex();
-    txt->SetTextSize(0.02);
+    txt->SetTextSize(12);  // font 63: size in pixels
     txt->SetTextAlign(22);
+    txt->SetTextFont(63);
+    txt->SetTextColor(kBlack);
 
     for (int i = 1; i <= 15; ++i) {
         double row = 7.5;
@@ -234,20 +271,21 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
     gPad->SetGridy(1);
     gPad->SetLogz();
     hI->Draw("COLZ");
+    draw_pad_grid();
     // 1. 探针卡 15×15
-    txt->SetTextSize(0.023);
+    txt->SetTextSize(13);  // font 63: size in pixels
     txt->SetTextAlign(22);
 
     for (int i = 1; i <= 15; ++i) {
         double row = 7.5;
-        txt->DrawLatex(i - 0.5, row, Form("%.1f", ProbeLKG[i] / 15 * 1e9));
+        txt->DrawLatex(i - 0.5, row, Form("%.0f", ProbeLKG[i] / 15 * 1e9));
     }
 
     // 2. 探针台 15×15
     for (int idx = 1; idx <= 225; ++idx) {
         int col = (idx - 1) % 15 + 1;
         int row = 15 - (idx - 1) / 15;
-        txt->DrawLatex(col + 15.5, row - 0.5, Form("%.1f", NeedleLKG[idx] * 1e9));
+        txt->DrawLatex(col + 15.5, row - 0.5, Form("%.0f", NeedleLKG[idx] * 1e9));
     }
     // 放在 hV->Draw("COLZ"); 或 hI->Draw("COLZ"); 之后
     TLatex* note = new TLatex();
@@ -273,35 +311,6 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
 
     c11->SaveAs(out + "IMap_Sensor.pdf");
     // 直方图
-    TCanvas* c1 = new TCanvas("c1", "", 1000, 500);
-    c1->Divide(2, 1);
-    TH1F* hBVProbe = new TH1F("hBVProbe", "ProbeCard BV", 40, 0, Sup);
-    TH1F* hBVNeedle = new TH1F("hBVNeedle", "Needle BV", 40, 0, Sup);
-    for (int i = 1; i <= 15; ++i) { hBVProbe->Fill(ProbeVbd[i]); }
-    c1->cd(1);
-    hBVProbe->Draw();
-    for (int idx = 1; idx <= 225; ++idx) { hBVNeedle->Fill(NeedleVbd[idx]); }
-    c1->cd(2);
-    hBVNeedle->Draw();
-    c1->SaveAs(out + "BVHist_Sensor.pdf");
-
-    TCanvas* c2 = new TCanvas("c2", "", 1200, 600);
-    c2->Divide(2, 1);
-    TH1F* hILProbe = new TH1F("hILProbe", "ProbeCard I@0.8VbdMin", 200, 0, 1e-6);
-    TH1F* hILNeedle = new TH1F("hILNeedle", "Needle I@0.8VbdMin", 200, 0, 1e-6);
-    for (int i = 1; i <= 15; ++i) { hILProbe->Fill(ProbeLKG[i]); }
-    for (int idx = 1; idx <= 225; ++idx) { hILNeedle->Fill(NeedleLKG[idx]); }
-    c2->cd(1); hILProbe->Draw();
-    c2->cd(2); hILNeedle->Draw();
-    c2->SaveAs(out + "IHist_Sensor.pdf");
-
-    // 列平均
-    TCanvas* c3 = new TCanvas("c3", "", 800, 600);
-    TH1F* hCol = new TH1F("hCol", "Average I per column @ 0.8VbdMin", 15, 0.5, 15.5);
-    for (int c = 0; c < 15; ++c) hCol->SetBinContent(c + 1, needle.columnMean[c]);
-    hCol->Draw();
-    c3->SaveAs(out + "ColumnAvg_Sensor.pdf");
-
     TCanvas* c4 = new TCanvas("c4", "IV Curve", 2000, 1000);
     c4->Divide(2, 1);
     gPad->SetRightMargin(0.15);
