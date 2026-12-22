@@ -182,6 +182,22 @@ def write_plan_manifest(plan, output_root):
     return path
 
 
+def annotate_class(output_dir):
+    """Attach the CQC class to the freshly written crosscheck.csv (warn only)."""
+    crosscheck = output_dir / "crosscheck.csv"
+    if not crosscheck.is_file():
+        return
+    try:
+        from sensor_class import annotate_result_file
+        roots = [Path(__file__).resolve().parents[2] / "CQC_sample" / "CERN",
+                 Path(__file__).resolve().parents[2] / "CQC_results" / "CERN"]
+        status, grade, _ = annotate_result_file(crosscheck, [p.resolve() for p in roots])
+        print(f"  class: {status} -> {grade}" if status else
+              "  warning: no CQC yield table found, crosscheck.csv left without class")
+    except (ImportError, ValueError) as error:
+        print(f"  warning: could not annotate sensor class: {error}")
+
+
 def run_local(plan, macro):
     start = time.time()
     succeeded = 0
@@ -200,6 +216,7 @@ def run_local(plan, macro):
             print(f"  FAILED (exit {proc.returncode}); see {log}")
         else:
             succeeded += 1
+            annotate_class(task["output_dir"])
     collect_summary(output_root)
     print(f"Finished: {succeeded}/{len(plan)} sensors in {time.time()-start:.0f}s")
 

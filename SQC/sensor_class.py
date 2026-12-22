@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "CQC"))
 from yield_tables import GRADES, find_yield_file, read_yields
 
-SUMMARY_NAME = "sensor_summary.csv"
+SUMMARY_NAMES = ("sensor_summary.csv", "crosscheck.csv")
 CLASS_COLUMNS = ("FinalStatus", "SensorClass")
 SENSOR_DIR_RE = re.compile(r"Sensor_(\d{2})$")
 WAFER_DIR_RE = re.compile(r"B(\d+)_(\d+)$")
@@ -72,23 +72,36 @@ def sensor_position(summary):
     return lot, wafer, pos
 
 
+def annotate_result_file(summary, cqc_roots):
+    """Annotate one summary/crosscheck CSV; return (status, class, yield_file)."""
+    lot, wafer, pos = sensor_position(summary)
+    yield_file, status = find_class(cqc_roots, lot, wafer, pos)
+    if status is not None:
+        annotate_sensor_summary(summary, status)
+    return status, GRADES.get(status) if status else None, yield_file
+
+
 def annotate_tree(results_root, cqc_roots, check_only=False):
-    summaries = sorted(results_root.rglob(f"*/{SUMMARY_NAME}"))
+    summaries = sorted(p for name in SUMMARY_NAMES for p in results_root.rglob(name))
     if not summaries:
-        raise SystemExit(f"no {SUMMARY_NAME} under {results_root}")
+        raise SystemExit(f"no {', '.join(SUMMARY_NAMES)} under {results_root}")
+    cache = {}
     missing = []
+    annotated = 0
     for summary in summaries:
         lot, wafer, pos = sensor_position(summary)
-        yield_file, status = find_class(cqc_roots, lot, wafer, pos)
         label = f"{wafer_name(lot, wafer)}/Sensor_{pos:02d}"
+        if (lot, wafer) not in cache:
+            cache[(lot, wafer)] = find_class(cqc_roots, lot, wafer, pos)
+        yield_file, status = cache[(lot, wafer)]
         if status is None:
             missing.append(label)
-            print(f"[no class] {label}")
+            print(f"[no class] {summary}")
         elif not check_only:
             annotate_sensor_summary(summary, status)
-            print(f"{label}: {status} -> {GRADES[status]} ({yield_file})")
-    print(f"{len(summaries)} summaries, {len(summaries) - len(missing)} annotated, "
-          f"{len(missing)} missing class")
+            annotated += 1
+            print(f"{summary}: {status} -> {GRADES[status]} ({yield_file})")
+    print(f"{len(summaries)} files, {annotated} annotated, {len(missing)} missing class")
     return missing
 
 
@@ -99,6 +112,7 @@ def wafer_name(lot, wafer):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results_root", type=Path, help="results tree, e.g. SQC_results/CERN")
+    # ^ annotates sensor_summary.csv and crosscheck.csv wherever they sit below it
     parser.add_argument("--cqc-root", type=Path, action="append", dest="cqc_roots",
                         default=None, help="directory holding per-wafer yield tables "
                         "(repeatable; default: CQC_sample/CERN and CQC_results/CERN "

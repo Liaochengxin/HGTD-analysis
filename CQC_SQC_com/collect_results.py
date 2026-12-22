@@ -16,7 +16,8 @@ from pathlib import Path
 DEFAULT_ROOT = None
 METRICS = ['Mean', 'RMS', 'VbdMin', 'RMS/Mean', 'IRatio', 'LKGMin', 'LKGMax', 'Valid']
 GROUPS = {'ProbeCard', 'Needle', 'Needle(inner)', 'Needle(inner2)'}
-FIELDS = ['batch', 'output_group', 'output_sensor', 'label', 'Tp', 'Tn', 'cqc', 'Group', *METRICS]
+FIELDS = ['batch', 'output_group', 'output_sensor', 'label', 'Tp', 'Tn', 'cqc', 'Group',
+          *METRICS, 'FinalStatus', 'SensorClass']
 
 
 def result_identity(group, sensor):
@@ -50,7 +51,9 @@ def read_manifest(path):
 def read_crosscheck(path):
     with path.open(newline='', encoding='utf-8-sig') as stream:
         reader = csv.DictReader(stream)
-        if reader.fieldnames != ['Group', *METRICS]:
+        # sensor_class.py may append FinalStatus/SensorClass provenance columns.
+        if reader.fieldnames != ['Group', *METRICS] and \
+                reader.fieldnames != ['Group', *METRICS, 'FinalStatus', 'SensorClass']:
             raise ValueError(f'{path}: unexpected crosscheck columns')
         rows = list(reader)
     groups = [row['Group'] for row in rows]
