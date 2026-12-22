@@ -12,7 +12,7 @@ import numpy as np
 import uproot
 
 REPO = Path(__file__).resolve().parents[1]
-for folder in ('CQC', 'SQC', 'scirpt'):
+for folder in ('CQC', 'SQC', 'CQC_SQC_com', 'scirpt'):
     sys.path.insert(0, str(REPO / folder))
 
 import yield_tables
@@ -169,7 +169,7 @@ class PostProcessingTests(unittest.TestCase):
         self.assertEqual(float(rows[0]['leakage_current_A']), arrays['leakage_current_A'][0])
 
     def test_sqc_export_requires_both_trees_before_writing(self):
-        path = self.root / 'B23' / 'W01-P1' / 'W01-P1.root'
+        path = self.root / 'B23_1' / 'Sensor_01' / '20WS2023000101.root'
         write_tree(path, 'SQC_results', {'pad_position': np.arange(1, 226, dtype='i4'),
                   'vbd_corrected_20C_V': np.full(225, 180.123456789),
                   'leakage_current_A': np.full(225, 2e-8)})
@@ -204,14 +204,14 @@ class PostProcessingTests(unittest.TestCase):
     def sqc_batch(self, name, missing=False):
         directory = self.root / name
         fields = ['output_group', 'output_sensor', 'label', 'Tp', 'Tn', 'cqc']
-        plan = [{'output_group': 'B23', 'output_sensor': 'W01-P1', 'label': 'sensor',
+        plan = [{'output_group': 'B23_1', 'output_sensor': 'Sensor_01', 'label': 'sensor',
                  'Tp': '21.5', 'Tn': '20.0', 'cqc': 'matched:B23_1'}]
         if missing:
-            plan.append({**plan[0], 'output_sensor': 'W01-P2'})
+            plan.append({**plan[0], 'output_sensor': 'Sensor_02'})
         write_csv(directory / 'sensor_plan.csv', fields, plan)
         rows = [{'Group': group, **dict(zip(METRICS, ['180', '2', '175', '1.11%', '1.5', '1e-8', '2e-8', valid]))}
                 for group, valid in [('ProbeCard', '15'), ('Needle', '225')]]
-        write_csv(directory / 'B23/W01-P1/crosscheck.csv', ['Group', *METRICS], rows)
+        write_csv(directory / 'B23_1/Sensor_01/crosscheck.csv', ['Group', *METRICS], rows)
         return directory
 
     def test_sqc_multibatch_identity_temperature_and_missing(self):
@@ -224,7 +224,7 @@ class PostProcessingTests(unittest.TestCase):
         self.assertEqual(len(rows), 4)
         self.assertEqual({r['batch'] for r in rows}, {'1nd_batch', '2nd_batch'})
         self.assertEqual({r['Tn'] for r in rows}, {'20.0'})
-        self.assertEqual(missing, ['1nd_batch/B23/W01-P2'])
+        self.assertEqual(missing, ['1nd_batch/B23_1/Sensor_02'])
 
     def test_generated_collector_uses_configured_root(self):
         jobs = self.root / 'jobs'

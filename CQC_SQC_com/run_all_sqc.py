@@ -15,6 +15,10 @@ import re
 import subprocess
 import time
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "SQC"))
+from sample_layout import missing_pads, sensors
 
 import yaml
 
@@ -84,29 +88,18 @@ def find_cqc(cqc_root, cqc_sample, batch, wafer, pos, temps=None):
 
 def discover(sqc_root):
     """Return sensor inputs directly under one selected SQC batch directory."""
-    sensors = []
-    batch_match = re.fullmatch(r"([123])(?:st|nd)_batch_SQC", sqc_root.name)
+    inputs = []
+    batch_match = re.fullmatch(r"([123])(?:st|nd)_batch", sqc_root.name)
     if not batch_match:
         raise SystemExit(
             f"sqc_folder must point to a batch directory named "
-            f"1st_batch_SQC, 2nd_batch_SQC or 3nd_batch_SQC: {sqc_root}"
+            f"1st_batch, 2nd_batch or 3nd_batch: {sqc_root}"
         )
     generation = {"1": "1st", "2": "2nd", "3": "3nd"}[batch_match.group(1)]
-    for sensor_dir in sorted(sqc_root.glob("B*/W*_P*/SweepVoltage0")):
-        match = re.fullmatch(r"W(\d+)_P(\d+)", sensor_dir.parent.name)
-        if not match:
-            continue
-        wafer, pos = int(match.group(1)), int(match.group(2))
-        batch_name = sensor_dir.parent.parent.name
-        if not batch_name.startswith("B"):
-            continue
-        try:
-            batch = int(batch_name[1:])
-        except ValueError:
-            continue
+    for batch, wafer, pos, metadata in sensors(sqc_root):
         label = f"{generation}-B{batch:02d}-W{wafer:02d}-P{pos}"
-        sensors.append((label, batch, wafer, pos, sensor_dir))
-    return sensors
+        inputs.append((label, batch, wafer, pos, metadata))
+    return inputs
 
 
 def build_plan(cfg):
@@ -124,15 +117,19 @@ def build_plan(cfg):
     temps = load_wafer_temps(temperature_file)
     tn = float(cfg.get("tn", 20.0))
 
-    sensors = discover(sqc_root)
-    if not sensors:
+    inputs = discover(sqc_root)
+    if not inputs:
         raise SystemExit(
             f"no sensor inputs found under {sqc_root}; "
-            "expected Bxx/Wx_Py/SweepVoltage0 directly under sqc_folder"
+            "expected Bxx_y/<wafer serial>/<sensor serial>.csv directly under sqc_folder"
         )
 
     plan = []
-    for label, batch, wafer, pos, needle_dir in sensors:
+    for label, batch, wafer, pos, metadata in inputs:
+        missing = missing_pads(metadata)
+        if missing:
+            print(f"  [skip] {label}: missing {len(missing)}/225 SQC pads")
+            continue
         probe_tpl, tp, source = find_cqc(cqc_fallback, cqc_sample, batch, wafer, pos, temps)
         if probe_tpl is None:
             print(f"  [skip] {label}: no CQC input found")
@@ -140,16 +137,10 @@ def build_plan(cfg):
         if tp is None:
             tp = 20.0
             print(f"  [warn] {label}: no temperature for matched CQC data; using Tp=20.0°C")
-        n_files = len(list(needle_dir.glob("1-*.csv")))
-        if n_files == 0:
-            print(f"  [skip] {label}: needle directory is empty")
-            continue
-        if n_files != 225:
-            print(f"  [warn] {label}: found {n_files}/225 needle CSVs")
         if source.startswith("placeholder"):
             print(f"  [warn] {label}: using CQC placeholder data ({source})")
-        output_group = f"B{batch:02d}"
-        output_sensor = f"W{wafer:02d}-P{pos}"
+        output_group = f"B{batch}_{wafer}"
+        output_sensor = f"Sensor_{pos:02d}"
         output_dir = output_root / output_group / output_sensor
         plan.append({
             "label": label,
@@ -158,7 +149,7 @@ def build_plan(cfg):
             "tp": tp,
             "tn": tn,
             "probe_tpl": probe_tpl,
-            "needle_tpl": str(needle_dir / "1-%d.csv"),
+            "needle_tpl": str(metadata.with_suffix("")) + "-%d.csv",
             "source": source,
             "output_root": output_root,
             "output_dir": output_dir,

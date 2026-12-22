@@ -78,4 +78,4 @@
 
 ## 复现与验证
 
-在仓库根目录用 `SQC/shift_diagnostics/serial_matched/submit.sh` 提交全量提取。作业成功输出 `Processed 81 sensors, 1215 columns` 后运行 `python3 SQC/shift_diagnostics/summarize_serial_audit.py`（需要 NumPy）。本次 IHEP 作业 `85160595.0` 已写出三批的逐列、逐 sensor 表及诊断图。三批 3 个抽查列与全量程序的电压残差逐一相符；双 die 同 wafer 配对/缺 channel 不串读、等于阈值的 crossing 与斜率单位两项回归测试均通过。[运行日志](serial_matched/logs/stdout) · [回归测试](../../tests/test_sqc_shift_pairing.py) · [完整列数据](serial_matched/tables/s1_column_table.csv)
+在仓库根目录用 `CQC_SQC_com/shift_diagnostics/serial_matched/submit.sh` 提交全量提取。作业成功输出 `Processed 81 sensors, 1215 columns` 后运行 `python3 CQC_SQC_com/shift_diagnostics/summarize_serial_audit.py`（需要 NumPy）。本次 IHEP 作业 `85160595.0` 已写出三批的逐列、逐 sensor 表及诊断图。三批 3 个抽查列与全量程序的电压残差逐一相符；双 die 同 wafer 配对/缺 channel 不串读、等于阈值的 crossing 与斜率单位两项回归测试均通过。[运行日志](serial_matched/logs/stdout) · [回归测试](../../tests/test_sqc_shift_pairing.py) · [完整列数据](serial_matched/tables/s1_column_table.csv)

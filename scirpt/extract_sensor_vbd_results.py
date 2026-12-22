@@ -3,14 +3,14 @@
 
 CQC ROOT mode reads ChannelResults and writes probe_card_channels.csv.
 SQC ROOT mode exports the 225 individual pixel results to pixel_vbd.csv
-and the embedded 15 CQC channels to matched_cqc_channels.csv. Values are
+and, for comparison files, the embedded 15 CQC channels to matched_cqc_channels.csv. Values are
 already corrected to 20 degC and are exported without recalculation or cuts.
 --input-format log selects the historical CQC run.log parser.
 --input-format raw selects the historical SQC summed-current calculation.
 
 SQC raw mode reads the 225 pixel IV files for each sensor, sums the 15 pixels in
 each pad, finds the 7.5 uA crossing, and writes the measured 20 degC Vbd to
-``pad_vbd.csv`` beside ``SweepVoltage0``. It applies no temperature correction.
+``<serial>_pad_vbd.csv`` beside the sensor metadata. It applies no temperature correction.
 The pad grouping follows
 ``process_perpad.C``: pad N contains pixels N, N+15, ..., N+210.
 
@@ -23,7 +23,7 @@ Usage from the repository root::
         SQC_results/CERN/2nd_batch
 
     python3 HGTD-analysis/scirpt/extract_sensor_vbd_results.py --source SQC \
-        --input-format raw SQC_sample/2nd_batch_SQC
+        --input-format raw SQC_sample/CERN/2nd_batch
 """
 
 from __future__ import annotations
@@ -35,13 +35,15 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "SQC"))
+from sample_layout import sensors
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "CQC"))
 from yield_tables import find_yield_file, read_yields
 
 
 NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
 WAFER_DIR_RE = re.compile(r"B(?P<batch>\d+)_(?P<wafer>\d+)")
-SQC_SENSOR_DIR_RE = re.compile(r"W(?P<wafer>\d+)_P(?P<sensor_location>\d+)")
 VBD_RE = re.compile(
     rf"^\s*(?P<record_type>NEW|SHORT)\s+Sensor\s+(?P<sensor>\d+)"
     rf"\s+col\s+(?P<channel>\d+)\s+raw=\s*(?P<raw>{NUMBER})\s*V"
@@ -193,12 +195,12 @@ def read_pixel_iv(path: Path) -> list[tuple[float, float]] | None:
         return None
 
 
-def find_pixel_file(sweep_dir: Path, pixel_index: int) -> Path | None:
+def find_pixel_file(metadata: Path, pixel_index: int) -> Path | None:
     """Prefer a numbered duplicate (the tested file) over the base filename."""
-    base_name = f"1-{pixel_index}.csv"
+    base_name = f"{metadata.stem}-{pixel_index}.csv"
     numbered = []
-    pattern = re.compile(rf"1-{pixel_index}\((\d+)\)\.csv")
-    for candidate in sweep_dir.glob(f"1-{pixel_index}*.csv"):
+    pattern = re.compile(rf"{metadata.stem}-{pixel_index}\((\d+)\)\.csv")
+    for candidate in metadata.parent.glob(f"{metadata.stem}-{pixel_index}*.csv"):
         match = pattern.fullmatch(candidate.name)
         if match:
             numbered.append((int(match.group(1)), candidate))
@@ -208,12 +210,12 @@ def find_pixel_file(sweep_dir: Path, pixel_index: int) -> Path | None:
         raise ValueError(f"multiple numbered files for pixel {pixel_index}: {names}")
     if numbered:
         numbered_path = numbered[0][1]
-        base_path = sweep_dir / base_name
+        base_path = metadata.parent / base_name
         if base_path.is_file():
             print(f"  [warn] using {numbered_path.name} over duplicate {base_name}")
         return numbered_path
 
-    base_path = sweep_dir / base_name
+    base_path = metadata.parent / base_name
     return base_path if base_path.is_file() else None
 
 
@@ -244,17 +246,8 @@ def pad_vbd_at_20c(curves: list[list[tuple[float, float]]]) -> float | None:
     return None
 
 
-def extract_sqc_sensor(sensor_dir: Path) -> tuple[Path, int, int]:
-    """Write one 15-row pad Vbd table for an SQC sensor input directory."""
-    match = SQC_SENSOR_DIR_RE.fullmatch(sensor_dir.name)
-    if match is None:
-        raise ValueError(f"SQC sensor directory must be named W<wafer>_P<location>: {sensor_dir}")
-    sensor_location = int(match.group("sensor_location"))
-    sweep_dir = sensor_dir / "SweepVoltage0"
-    if not sweep_dir.is_dir():
-        raise ValueError(f"missing SQC input directory: {sweep_dir}")
-
-    output_path = sensor_dir / "pad_vbd.csv"
+def extract_sqc_sensor(metadata: Path, sensor_location: int) -> tuple[Path, int, int]:
+    output_path = metadata.with_name(f"{metadata.stem}_pad_vbd.csv")
     missing_vbd = 0
     incomplete_pads = 0
     with output_path.open("w", encoding="utf-8", newline="") as stream:
@@ -265,7 +258,7 @@ def extract_sqc_sensor(sensor_dir: Path) -> tuple[Path, int, int]:
             curves = [
                 read_pixel_iv(pixel_file)
                 for index in pixel_indices
-                if (pixel_file := find_pixel_file(sweep_dir, index)) is not None
+                if (pixel_file := find_pixel_file(metadata, index)) is not None
             ]
             valid_curves = [curve for curve in curves if curve is not None]
             vbd = (pad_vbd_at_20c(valid_curves)
@@ -283,18 +276,14 @@ def extract_sqc_sensor(sensor_dir: Path) -> tuple[Path, int, int]:
 
 
 def extract_sqc_root(root: Path) -> int:
-    sensor_dirs = sorted(
-        path for path in root.glob("B*/W*_P*")
-        if path.is_dir() and SQC_SENSOR_DIR_RE.fullmatch(path.name)
-    )
-    sensor_dirs = [path for path in sensor_dirs if (path / "SweepVoltage0").is_dir()]
-    if not sensor_dirs:
-        raise ValueError(f"no B<batch>/W<wafer>_P<location>/SweepVoltage0 inputs found under {root}")
+    inputs = list(sensors(root))
+    if not inputs:
+        raise ValueError(f"no SQC sensor metadata under {root}")
 
     failures = 0
-    for sensor_dir in sensor_dirs:
+    for _, _, pos, metadata in inputs:
         try:
-            output, missing_vbd, incomplete_pads = extract_sqc_sensor(sensor_dir)
+            output, missing_vbd, incomplete_pads = extract_sqc_sensor(metadata, pos)
         except (OSError, ValueError) as error:
             failures += 1
             print(f"[error] {error}", file=sys.stderr)
@@ -363,12 +352,17 @@ def extract_result_root(path: Path, source: str, output_dir: Path | None = None)
                              "leakage_current_A": row["leakage_current_A"]})
         tables.append(("probe_card_channels.csv", FIELDS, exported))
     else:
-        if re.fullmatch(r"W\d+-P\d+", path.parent.name) is None:
-            raise ValueError(f"expected ROOT file in W<wafer>-P<location>: {path}")
+        if re.fullmatch(r"Sensor_\d{2}|W\d+-P\d+", path.parent.name) is None:
+            raise ValueError(f"expected ROOT file in Sensor_<position>: {path}")
+        import uproot
+        with uproot.open(path) as saved:
+            standalone = "IV_Curves" in saved and "CQC_results" not in saved
         for tree, id_field, maximum, name in (
             ("SQC_results", "pad_position", 225, "pixel_vbd.csv"),
             ("CQC_results", "channel_id", 15, "matched_cqc_channels.csv"),
         ):
+            if standalone and tree == "CQC_results":
+                continue
             fields = [id_field, "vbd_corrected_20C_V", "leakage_current_A"]
             rows = read_result_tree(path, tree, fields, {id_field: maximum})
             tables.append((name, fields, rows))
@@ -389,7 +383,7 @@ def export_results(root: Path, source: str, output_dir: Path | None) -> int:
     files = [root] if root.is_file() else sorted(
         path for path in root.rglob("*.root")
         if (WAFER_DIR_RE.fullmatch(path.parent.name) if source == "CQC"
-            else re.fullmatch(r"W\d+-P\d+", path.parent.name))
+            else re.fullmatch(r"Sensor_\d{2}|W\d+-P\d+", path.parent.name))
     )
     if not files:
         raise ValueError(f"no {source} per-wafer/per-sensor ROOT results under {root}")

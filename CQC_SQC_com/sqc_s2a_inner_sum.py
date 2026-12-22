@@ -32,7 +32,7 @@ mplhep.style.use("ATLAS")
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from sqc_cqc_shift_diagnostics import (  # noqa: E402
-    BATCHES, N_COLS, THR_COL_UA, THR_PAD_UA, TEMP_COEF,
+    resolve_sqc_csv, BATCHES, N_COLS, THR_COL_UA, THR_PAD_UA, TEMP_COEF,
     common_grid, column_sum, is_hard_short, load_cqc_channels, load_plan,
     load_sqc_pads, v_at_i, vbd_cross,
 )
@@ -56,23 +56,14 @@ def atlas_tag(ax, extra=None, x=0.04, y=0.95, dx=0.155):
         ax.text(x, y - 0.09, extra, transform=ax.transAxes, fontsize=9, va="top")
 
 
-def resolve_sqc_dir(sqc_root, lot, wafer, pos):
-    lots = {lot, f"B{int(lot.lstrip('Bb'))}"} if lot[1:].isdigit() else {lot}
-    for lot_name in lots:
-        for name in {f"{wafer}_P{pos}", f"W{int(wafer.lstrip('Ww'))}_P{pos}"}:
-            cand = sqc_root / lot_name / name
-            if cand.is_dir():
-                return cand
-    return None
-
 
 def sensor_dvI(meta, tag, cfg, rows):
     """Append per-(variant, column, current) rows for one sensor."""
-    sqc_dir = resolve_sqc_dir(cfg["sqc"], meta["lot"], meta["wafer"], meta["pos"])
-    if sqc_dir is None:
+    metadata = resolve_sqc_csv(cfg["sqc"], meta["lot"], meta["wafer"], meta["pos"])
+    if metadata is None:
         print(f"  [missing SQC ] {meta['label']}")
         return
-    pads = load_sqc_pads(sqc_dir)
+    pads = load_sqc_pads(metadata)
     chans = load_cqc_channels(cfg["cqc"] / meta["cqc_loc"], meta["cqc_serial"])
     if len(chans) < N_COLS:
         print(f"  [CQC channels ] {meta['label']}: {len(chans)}/15")

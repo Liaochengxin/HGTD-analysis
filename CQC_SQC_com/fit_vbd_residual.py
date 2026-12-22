@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gaussian fit of per-pad SQC Vbd residuals against CQC channels.
 
-SQC values come from ``pad_vbd.csv`` in each sensor input directory. The
+SQC values come from ``<serial>_pad_vbd.csv`` in each wafer directory. The
 extractor sums each pad's 15 pixel currents and finds the 7.5 uA crossing in
 the 20 degC measurement without applying a temperature correction. CQC values come from each wafer's
 ``probe_card_channels.csv`` and are also corrected to 20 degC. SQC pad N is
@@ -11,11 +11,11 @@ Missing SQC or CQC values remain blank in the detail CSV and are excluded
 from the fit. Missing measurements are never replaced by zero.
 
 Usage:
-    python3 HGTD-analysis/SQC/fit_vbd_residual.py
+    python3 HGTD-analysis/CQC_SQC_com/fit_vbd_residual.py
 
-    python3 HGTD-analysis/SQC/fit_vbd_residual.py \
+    python3 HGTD-analysis/CQC_SQC_com/fit_vbd_residual.py \
         --sqc-dir SQC_results/CERN/2nd_batch \
-        --sqc-pad-dir SQC_sample/2nd_batch_SQC \
+        --sqc-pad-dir SQC_sample/CERN/2nd_batch \
         --cqc-dir CQC_results/CERN/2nd_batch_95_IHEP
 """
 
@@ -24,8 +24,13 @@ from __future__ import annotations
 import argparse
 import csv
 import math
-import re
+import sys
 from pathlib import Path
+
+from collect_results import result_identity
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "SQC"))
+from sample_layout import sensor_csv
 
 import matplotlib.pyplot as plt
 import mplhep
@@ -34,12 +39,9 @@ import numpy as np
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SQC_DIR = REPOSITORY_ROOT / "SQC_results/CERN/2nd_batch"
-DEFAULT_SQC_PAD_DIR = REPOSITORY_ROOT / "SQC_sample/2nd_batch_SQC"
+DEFAULT_SQC_PAD_DIR = REPOSITORY_ROOT / "SQC_sample/CERN/2nd_batch"
 DEFAULT_CQC_DIR = REPOSITORY_ROOT / "CQC_results/CERN/2nd_batch_95_IHEP"
 DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent / "vbd_residual_fits"
-
-RESULT_GROUP_RE = re.compile(r"B(?P<batch>\d+)")
-RESULT_SENSOR_RE = re.compile(r"W(?P<wafer>\d+)-P(?P<pos>\d+)")
 
 N_PADS = 15
 DEFAULT_BIN_WIDTH = 0.5
@@ -101,18 +103,11 @@ def collect_pad_residuals(sqc_dir: Path, sqc_pad_dir: Path,
                           cqc_dir: Path) -> list[dict]:
     """Pair each extracted SQC pad Vbd with its corresponding CQC channel."""
     rows = []
-    for crosscheck in sorted(sqc_dir.glob("B*/W*-P*/crosscheck.csv")):
-        group_match = RESULT_GROUP_RE.fullmatch(crosscheck.parent.parent.name)
-        sensor_match = RESULT_SENSOR_RE.fullmatch(crosscheck.parent.name)
-        if group_match is None or sensor_match is None:
-            print(f"  [skip] {crosscheck.parent}: expected B<batch>/W<wafer>-P<location>")
-            continue
-        batch = int(group_match.group("batch"))
-        wafer = int(sensor_match.group("wafer"))
-        pos = int(sensor_match.group("pos"))
+    for crosscheck in sorted(sqc_dir.glob("B*/*/crosscheck.csv")):
+        batch, wafer, pos = result_identity(crosscheck.parent.parent.name, crosscheck.parent.name)
         label = f"B{batch:02d}/W{wafer:02d}-P{pos}"
-        sensor_dir = sqc_pad_dir / f"B{batch}" / f"W{wafer}_P{pos}"
-        sqc_csv = sensor_dir / "pad_vbd.csv"
+        metadata = sensor_csv(sqc_pad_dir, batch, wafer, pos)
+        sqc_csv = metadata.with_name(f"{metadata.stem}_pad_vbd.csv")
         cqc_csv = cqc_dir / f"B{batch}_{wafer}" / "probe_card_channels.csv"
         sqc_pads = {}
         if sqc_csv.is_file():
@@ -273,9 +268,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--sqc-dir", type=Path, default=DEFAULT_SQC_DIR,
-                        help="SQC output: <sqc-dir>/B<batch>/W<wafer>-P<location>/crosscheck.csv")
+                        help="SQC output: <sqc-dir>/B<lot>_<wafer>/Sensor_<position>/crosscheck.csv")
     parser.add_argument("--sqc-pad-dir", type=Path, default=DEFAULT_SQC_PAD_DIR,
-                        help="SQC input/output root: <root>/<batch>/W<wafer>_P<pos>/pad_vbd.csv")
+                        help="SQC input/output root: <batch>/B*/20WS*/<serial>_pad_vbd.csv")
     parser.add_argument("--cqc-dir", type=Path, default=DEFAULT_CQC_DIR,
                         help="CQC output: <cqc-dir>/B<batch>_<wafer>/probe_card_channels.csv")
     parser.add_argument("--nsigma", type=float, default=3.0,

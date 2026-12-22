@@ -74,6 +74,7 @@ def generate_cern(job_dir, plan, cfg, macro, output_root, jobs_name=None):
     (job_dir / "sensors.list").write_text("\n".join(rows) + "\n")
     with tarfile.open(job_dir / "source.tar", "w") as archive:
         archive.add(macro, arcname="src/temp_vbdmin_cross_toIME_v2.C")
+        archive.add(macro.parent.parent / "SQC/SQCAnalysis.h", arcname="SQC/SQCAnalysis.h")
 
     job_script = f'''#!/bin/bash
 {env_setup(cfg)}
@@ -145,7 +146,7 @@ def main():
     if not plan:
         raise SystemExit("no runnable sensors in plan")
 
-    job_folder = cfg.get("job_folder", "HGTD-analysis/SQC/jobs")
+    job_folder = cfg.get("job_folder", "HGTD-analysis/CQC_SQC_com/jobs")
     job_dir = main_path / job_folder
     jobs_name = args.jobs if args.jobs is not None else Path(job_folder).name
     if mode == "cern" and not jobs_name:

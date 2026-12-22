@@ -19,6 +19,17 @@ GROUPS = {'ProbeCard', 'Needle', 'Needle(inner)', 'Needle(inner2)'}
 FIELDS = ['batch', 'output_group', 'output_sensor', 'label', 'Tp', 'Tn', 'cqc', 'Group', *METRICS]
 
 
+def result_identity(group, sensor):
+    """Read wafer/sensor directories, including earlier local job outputs."""
+    key = f'{group}/{sensor}'
+    match = re.fullmatch(r'B(\d+)_(\d+)/Sensor_(\d{2})', key)
+    if not match:
+        match = re.fullmatch(r'B(\d+)/W(\d+)-P(\d+)', key)
+    if not match:
+        raise ValueError(f'invalid sensor identity {key}')
+    return tuple(map(int, match.groups()))
+
+
 def read_manifest(path):
     with path.open(newline='', encoding='utf-8-sig') as stream:
         reader = csv.DictReader(stream)
@@ -27,8 +38,7 @@ def read_manifest(path):
         manifest = {}
         for row in reader:
             key = (row['output_group'], row['output_sensor'])
-            if not re.fullmatch(r'B\d+', key[0]) or not re.fullmatch(r'W\d+-P\d+', key[1]):
-                raise ValueError(f'{path}: invalid sensor identity {key}')
+            result_identity(*key)
             if key in manifest:
                 raise ValueError(f'{path}: duplicate sensor identity {key}')
             if any(not math.isfinite(float(row[field])) for field in ('Tp', 'Tn')):

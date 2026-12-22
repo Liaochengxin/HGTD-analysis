@@ -13,13 +13,13 @@ external CQC input or sensor matching table is needed.
 
 Examples from the repository root::
 
-    python3 HGTD-analysis/scirpt/plot_sqc_cqc_vbd_residuals.py \
+    python3 HGTD-analysis/CQC_SQC_com/plot_sqc_cqc_vbd_residuals.py \
         -i SQC_results/CERN/1nd_batch \
         -l channel-level \
-        -o HGTD-analysis/scirpt/vbd_residuals
+        -o HGTD-analysis/CQC_SQC_com/vbd_residuals
 
     # Multiple batch/B-level directories are pooled into the same distributions.
-    python3 HGTD-analysis/scirpt/plot_sqc_cqc_vbd_residuals.py \
+    python3 HGTD-analysis/CQC_SQC_com/plot_sqc_cqc_vbd_residuals.py \
         -i SQC_results/CERN/1nd_batch/B21 SQC_results/CERN/1nd_batch/B22 \
         -l sensor-level \
         -o /tmp/vbd_residuals
@@ -30,9 +30,10 @@ from __future__ import annotations
 import argparse
 import csv
 import math
-import re
 from dataclasses import dataclass
 from pathlib import Path
+
+from collect_results import result_identity
 
 import matplotlib.pyplot as plt
 import mplhep as hep
@@ -40,8 +41,6 @@ import numpy as np
 from scipy.optimize import curve_fit
 
 
-SQC_SENSOR_RE = re.compile(r"W(?P<wafer>\d+)-P(?P<sensor>\d+)")
-SQC_BATCH_RE = re.compile(r"B(?P<batch>\d+)")
 SQC_TREE = "SQC_results"
 CQC_TREE = "CQC_results"
 VBD_BRANCH = "vbd_corrected_20C_V"
@@ -79,23 +78,9 @@ def discover_root_files(paths: list[Path]) -> list[Path]:
 
 def sqc_sensor_key(path: Path) -> SensorKey:
     """Parse batch/wafer/location from a sensor ROOT file path."""
-    sensor_match = SQC_SENSOR_RE.fullmatch(path.parent.name)
-    if sensor_match is None:
-        sensor_match = SQC_SENSOR_RE.fullmatch(path.stem)
-    if sensor_match is None:
-        raise ValueError(f"expected SQC sensor path W<wafer>-P<sensor>: {path}")
-
-    production_dir = path.parent.parent
-    b_level_match = SQC_BATCH_RE.fullmatch(production_dir.name)
-    if b_level_match is None:
-        raise ValueError(f"cannot find B<batch> directory above SQC ROOT file: {path}")
-    batch_group = production_dir.parent.name
-    return SensorKey(
-        batch_group=batch_group,
-        b_level=int(b_level_match.group("batch")),
-        wafer=int(sensor_match.group("wafer")),
-        sensor=int(sensor_match.group("sensor")),
-    )
+    group = path.parent.parent
+    lot, wafer, pos = result_identity(group.name, path.parent.name)
+    return SensorKey(group.parent.name, lot, wafer, pos)
 
 
 def read_tree_arrays(path: Path, tree_name: str, branches: tuple[str, ...]) -> dict[str, np.ndarray]:

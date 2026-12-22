@@ -7,6 +7,8 @@ import argparse
 import re
 from pathlib import Path
 
+from collect_results import result_identity
+
 import matplotlib.pyplot as plt
 import mplhep as hep
 import numpy as np
@@ -56,7 +58,8 @@ def summarize(values: list[float]) -> tuple[float, float, float] | None:
 def collect(path: Path) -> dict[str, dict[str, tuple[float, float, float] | None]]:
     data = {}
     for root_path in root_files(path):
-        label = f"{root_path.parent.parent.name}-{root_path.parent.name}"
+        lot, wafer, pos = result_identity(root_path.parent.parent.name, root_path.parent.name)
+        label = f"B{lot:02d}-W{wafer:02d}-P{pos}"
         data[label] = {
             "cqc": summarize(read_cqc(root_path)),
             "sqc": summarize(read_sqc_inner(root_path)),

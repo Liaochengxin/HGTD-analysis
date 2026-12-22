@@ -1,7 +1,7 @@
 //-----------------2025.12.31--------------------
 //Tianyuan Zhang, IHEP, tyzhang@ihep.ac.cn
 
-used to plot the Vbd and I-Ratio comparison for multiple batches of sensors, using data from both probe card and per-pad measurements. The script reads CSV files containing the relevant data, processes it, and generates comparison plots with fixed y-axis ranges for consistency across different batches.
+// used to plot the Vbd and I-Ratio comparison for multiple batches of sensors, using data from both probe card and per-pad measurements. The script reads CSV files containing the relevant data, processes it, and generates comparison plots with fixed y-axis ranges for consistency across different batches.
 
 #include <iostream>
 #include <fstream>

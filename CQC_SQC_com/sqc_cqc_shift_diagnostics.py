@@ -3,12 +3,12 @@
 
 Works directly on the raw per-pad SQC sweeps and per-column CQC sweeps:
 
-  SQC : SQC_sample/{1nd,2nd,3nd}_batch_SQC/<lot>/<W>_P<n>/SweepVoltage0/1-{1..225}.csv
+  SQC : SQC_sample/<site>/<batch>/B<lot>_<wafer>/<wafer serial>/<sensor serial>-<pad>.csv
   CQC : CQC_sample/CERN/{1nd_batch_100,2nd_batch_95,3nd_batch_125}/<B*_*>/<serial>/<serial>-{1..15}.csv
 
 Sensor pairing / temperatures come from SQC_results/{CERN,IHEP}/<batch>/sensor_plan.csv.
 
-Conventions follow SQC/temp_vbdmin_cross_toIME_v2.C:
+Conventions follow CQC_SQC_com/temp_vbdmin_cross_toIME_v2.C:
   * pad idx (1..225) belongs to probe-card column c = (idx-1) % 15 + 1  (idx = c + 15r)
   * SQC single-pad threshold 0.5 uA, column (CQC) threshold 7.5 uA = 15 x 0.5 uA
   * linear interpolation on the set-voltage column; |V| and |I| for SQC
@@ -29,6 +29,11 @@ import math
 import re
 from datetime import datetime
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "SQC"))
+from sample_layout import sensor_csv
+from collect_results import result_identity
 
 import matplotlib
 matplotlib.use("Agg")
@@ -46,17 +51,17 @@ OUTDIR = Path(__file__).resolve().parent / "shift_diagnostics" / "serial_matched
 BATCHES = {
     "1st": {
         "plan": REPO / "SQC_results/CERN/1nd_batch/sensor_plan.csv",
-        "sqc": REPO / "SQC_sample/1nd_batch_SQC",
+        "sqc": REPO / "SQC_sample/CERN/1nd_batch",
         "cqc": REPO / "CQC_sample/CERN/1nd_batch_100",
     },
     "2nd": {
         "plan": REPO / "SQC_results/CERN/2nd_batch/sensor_plan.csv",
-        "sqc": REPO / "SQC_sample/2nd_batch_SQC",
+        "sqc": REPO / "SQC_sample/CERN/2nd_batch",
         "cqc": REPO / "CQC_sample/CERN/2nd_batch_95",
     },
     "3rd": {
-        "plan": REPO / "SQC_results/IHEP/3nd_batch/sensor_plan.csv",
-        "sqc": REPO / "SQC_sample/3nd_batch_SQC",
+        "plan": REPO / "SQC_results/CERN/3nd_batch/sensor_plan.csv",
+        "sqc": REPO / "SQC_sample/CERN/3nd_batch",
         "cqc": REPO / "CQC_sample/CERN/3nd_batch_125",
     },
 }
@@ -110,26 +115,20 @@ def read_iv(path: Path):
     return arr[:, 0], arr[:, -1]
 
 
-def read_star_time(sensor_dir: Path):
-    """StarTime from the per-sensor EasyLink csv (<W>_P<n>.csv beside the folder)."""
-    cands = sorted(sensor_dir.parent.glob(f"{sensor_dir.name}.csv"))
-    for cand in cands:
-        try:
-            with cand.open("r", errors="replace") as fh:
-                for _ in range(10):
-                    line = fh.readline()
-                    if not line:
-                        break
-                    if line.startswith("!StarTime"):
-                        stamp = line.split(",", 1)[1].strip()
-                        try:
-                            return datetime.strptime(stamp, "%Y-%m-%d %H:%M:%S")
-                        except ValueError:
-                            return None
-                    if line.lower().startswith("voltage"):
-                        break
-        except OSError:
-            continue
+def resolve_sqc_csv(root, lot, wafer, pos):
+    path = sensor_csv(root, int(lot[1:]), int(wafer[1:]), pos)
+    return path if path.is_file() else None
+
+
+def read_star_time(metadata: Path):
+    with metadata.open(errors="replace") as fh:
+        for _ in range(10):
+            line = fh.readline()
+            if not line or line.lower().startswith("voltage"):
+                break
+            if line.startswith("!StarTime"):
+                stamp = line.split(",", 1)[1].strip()
+                return datetime.strptime(stamp, "%Y-%m-%d %H:%M:%S")
     return None
 
 
@@ -139,14 +138,12 @@ def load_plan(path: Path):
             m = re.match(r"matched:(\S+)", (row.get("cqc") or "").strip())
             if not m:
                 continue
-            wafer, pos = (row["output_sensor"]).split("-P")
-            lot_no = int(row["output_group"].lstrip("Bb"))
-            wafer_no = int(wafer.lstrip("Ww"))
+            lot_no, wafer_no, pos = result_identity(row["output_group"], row["output_sensor"])
             yield {
                 "label": row["label"],
                 "batch": row["label"].split("-")[0],
-                "lot": row["output_group"],
-                "wafer": wafer,
+                "lot": f"B{lot_no:02d}",
+                "wafer": f"W{wafer_no:02d}",
                 "pos": int(pos),
                 "cqc_serial": f"20WS2{lot_no:03d}{wafer_no:04d}{int(pos):02d}",
                 "tp": float(row["Tp"]),
@@ -155,12 +152,11 @@ def load_plan(path: Path):
             }
 
 
-def load_sqc_pads(sensor_dir: Path):
+def load_sqc_pads(metadata: Path):
     """Return dict idx -> (|V| ascending, |I|) for pads present."""
-    sweep = sensor_dir / "SweepVoltage0"
     pads = {}
     for idx in range(1, N_PADS + 1):
-        f = sweep / f"1-{idx}.csv"
+        f = metadata.with_name(f"{metadata.stem}-{idx}.csv")
         if not f.is_file():
             continue
         v, i = read_iv(f)
@@ -383,22 +379,12 @@ def fmt(v, nd=2):
 # =========================================================== per-sensor work
 def process_sensor(meta, tag, sqc_root, cqc_root, out_table):
     lot, pos = meta["lot"], meta["pos"]
-    lots = {lot, f"B{int(lot.lstrip('Bb'))}"} if lot[1:].isdigit() else {lot}
-    sqc_dir = None
-    for lot_name in lots:
-        for name in {f"{meta['wafer']}_P{pos}",
-                     f"W{int(meta['wafer'].lstrip('Ww'))}_P{pos}"}:
-            cand = sqc_root / lot_name / name
-            if cand.is_dir():
-                sqc_dir = cand
-                break
-        if sqc_dir is not None:
-            break
+    metadata = resolve_sqc_csv(sqc_root, lot, meta["wafer"], pos)
     cqc_dir = cqc_root / meta["cqc_loc"]
-    if sqc_dir is None or not sqc_dir.is_dir():
-        print(f"  [missing SQC ] {meta['label']} -> {sqc_dir}")
+    if metadata is None:
+        print(f"  [missing SQC ] {meta['label']} under {sqc_root}")
         return None
-    pads = load_sqc_pads(sqc_dir)
+    pads = load_sqc_pads(metadata)
     if len(pads) < N_PADS:
         print(f"  [partial pads ] {meta['label']}: {len(pads)}/{N_PADS}")
     chans = load_cqc_channels(cqc_dir, meta["cqc_serial"])
@@ -583,12 +569,12 @@ def process_sensor(meta, tag, sqc_root, cqc_root, out_table):
             vc = v_at_i(cv, ci, f_ua * N_COLS * 1e-6)
             if math.isfinite(vs) and math.isfinite(vc):
                 r113[f"dvI_{f_ua:g}"] = vs - vc
-    st = read_star_time(sqc_dir)
+    st = read_star_time(metadata)
     if st:
         r113["star_time"] = st.isoformat()
     return {"meta": meta, "tag": tag, "pads": pads, "ch": ch, "r113": r113,
             "clamp": clamp, "pad_vbd": pad_vbd, "pad_knee": pad_knee,
-            "pad_S": pad_S, "sqc_dir": sqc_dir}
+            "pad_S": pad_S, "sqc_dir": metadata.parent}
 
 
 # =================================================================== figures

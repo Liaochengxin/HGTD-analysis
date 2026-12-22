@@ -24,7 +24,7 @@ mplhep.style.use("ATLAS")
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from sqc_cqc_shift_diagnostics import (  # noqa: E402
-    BATCH_COLORS, BATCHES, N_COLS, THR_PAD_UA, common_grid, column_sum,
+    resolve_sqc_csv, BATCH_COLORS, BATCHES, N_COLS, THR_PAD_UA, common_grid, column_sum,
     is_hard_short, load_cqc_channels, load_plan, load_sqc_pads, v_at_i,
 )
 from sqc_s2a_inner_sum import ISO, atlas_tag  # noqa: E402
@@ -32,17 +32,8 @@ from sqc_s2a_inner_sum import ISO, atlas_tag  # noqa: E402
 OUT_PLOTS = HERE / "shift_diagnostics" / "serial_matched" / "plots"
 C113 = (113 - 1) % N_COLS + 1
 EXAMPLES = {"1st": "1st-B15-W11-P2", "2nd": "2nd-B31-W15-P1",
-            "3rd": "3rd-B10-W10-P1"}
+            "3rd": "3nd-B10-W10-P1"}
 
-
-def resolve_sqc_dir(sqc_root, lot, wafer, pos):
-    lots = {lot, f"B{int(lot.lstrip('Bb'))}"} if lot[1:].isdigit() else {lot}
-    for lot_name in lots:
-        for name in {f"{wafer}_P{pos}", f"W{int(wafer.lstrip('Ww'))}_P{pos}"}:
-            cand = sqc_root / lot_name / name
-            if cand.is_dir():
-                return cand
-    return None
 
 
 def main():
@@ -50,9 +41,11 @@ def main():
         cfg = BATCHES[tag]
         meta = next(m for m in load_plan(cfg["plan"])
                     if m["label"] == want)
-        sqc_dir = resolve_sqc_dir(cfg["sqc"], meta["lot"], meta["wafer"],
+        metadata = resolve_sqc_csv(cfg["sqc"], meta["lot"], meta["wafer"],
                                   meta["pos"])
-        pads = load_sqc_pads(sqc_dir)
+        if metadata is None:
+            raise FileNotFoundError(meta["label"])
+        pads = load_sqc_pads(metadata)
         chans = load_cqc_channels(cfg["cqc"] / meta["cqc_loc"],
                                   meta["cqc_serial"])
 

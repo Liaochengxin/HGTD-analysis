@@ -29,11 +29,11 @@ SQC_results/
 ## 发现与修复
 
 1. **提取依赖日志且损失精度。** 原 CQC 提取读取 `run.log` 中的打印值；当前 ROOT 已保存完整精度。提取默认使用 ROOT，不再重新拟合或重复温度修正。日志模式仍通过 `--input-format log` 显式选择。
-2. **SQC 两种 Vbd 定义容易混淆。** 当前 ROOT 的 225 个逐像素 Vbd 不等于把每列 15 个像素的电流求和后求 7.5 µA 交点。ROOT 导出分别使用 `pixel_vbd.csv` 和 `matched_cqc_channels.csv`；旧求和算法通过 `--input-format raw` 保留，仍输出 15 行 `pad_vbd.csv`。旧 `fit_vbd_residual.py` 使用这一求和定义；当前逐像素/列统计残差使用 `plot_sqc_cqc_vbd_residuals.py`。
+2. **SQC 两种 Vbd 定义容易混淆。** 当前 ROOT 的 225 个逐像素 Vbd 不等于把每列 15 个像素的电流求和后求 7.5 µA 交点。ROOT 导出分别使用 `pixel_vbd.csv` 和 `matched_cqc_channels.csv`；旧求和算法通过 `--input-format raw` 保留，仍输出 15 行 `<serial>_pad_vbd.csv`。旧 `fit_vbd_residual.py` 使用这一求和定义；当前逐像素/列统计残差使用 `plot_sqc_cqc_vbd_residuals.py`。
 3. **良率脚本的命名、身份和 schema 校验不足。** 统一解析 `Bxx_wafer`/`Bxx-wafer`，支持两个 yield 文件名及历史 serial 文件名，重复身份或多个候选表明确报错。第二批 vendor 有 4 个晶圆只有 `Sensor,Final_Status`；收集、状态对比使用列并集，缺失物理指标保持为空。
 4. **未知状态被归入 B。** 现在仅 B/B1/B2 合并为 B，未知状态报错；原 `Final_Status` 值保留。
 5. **良率对比会漏掉缺失身份。** 现在要求两侧 wafer/sensor 集合一致，并校验 CSV 重复 Sensor；summary 同样拒绝重复身份和不一致集合。
-6. **SQC collector 指向旧目录，且缺少身份和 Tn。** 新增 `SQC/collect_results.py`，支持 batch、site 或 results root，按各批次 manifest 关联并保留 `Tp/Tn/cqc`，增加 `batch/output_group/output_sensor`。未完成的计划 sensor 会列出；未列入计划或重复身份报错。local runner 和 job generator 共用这一实现，生成脚本仍为独立的标准库脚本。
+6. **SQC collector 指向旧目录，且缺少身份和 Tn。** 新增 `CQC_SQC_com/collect_results.py`，支持 batch、site 或 results root，按各批次 manifest 关联并保留 `Tp/Tn/cqc`，增加 `batch/output_group/output_sensor`。未完成的计划 sensor 会列出；未列入计划或重复身份报错。local runner 和 job generator 共用这一实现，生成脚本仍为独立的标准库脚本。
 7. **残差读取的重复 ID 校验被筛选掩盖。** 之前重复 channel 的第一条值不在接受区间时可能逃过检查。现在先记录全部身份，再筛选；浮点 ID 也不再被静默截断为整数。
 8. **绘图默认目录和文档过时。** 修复 grade map、delta check、旧求和残差的默认路径；README 移除不存在的 `plot_vbd_avg_rms.py` 入口，使用现有 `CQC/plot_vbd.py` 和 `SQC/plot_vbd.py`。
 
@@ -59,7 +59,7 @@ SQC 的两个新 CSV 保留原始 ROOT 分支名。
 python3 HGTD-analysis/scirpt/extract_sensor_vbd_results.py \
   --source CQC --input-format log CQC_results/CERN/2nd_batch_95_IHEP
 python3 HGTD-analysis/scirpt/extract_sensor_vbd_results.py \
-  --source SQC --input-format raw SQC_sample/2nd_batch_SQC
+  --source SQC --input-format raw SQC_sample/CERN/2nd_batch
 ```
 
 ### 良率收集和对比
@@ -77,13 +77,13 @@ python3 HGTD-analysis/CQC/compare_sensor_yields.py \
 ### SQC 汇总和当前 ROOT 残差
 
 ```bash
-python3 HGTD-analysis/SQC/collect_results.py SQC_results/CERN/1nd_batch
-python3 HGTD-analysis/SQC/collect_results.py SQC_results/CERN \
+python3 HGTD-analysis/CQC_SQC_com/collect_results.py SQC_results/CERN/1nd_batch
+python3 HGTD-analysis/CQC_SQC_com/collect_results.py SQC_results/CERN \
   --output SQC_results/CERN/summary_all.csv
-python3 HGTD-analysis/scirpt/plot_sqc_cqc_vbd_residuals.py \
+python3 HGTD-analysis/CQC_SQC_com/plot_sqc_cqc_vbd_residuals.py \
   -i SQC_results/CERN/1nd_batch SQC_results/CERN/2nd_batch \
   --level sensor-level --output SQC_results/CERN/residual_combine
-python3 HGTD-analysis/scirpt/plot_sqc_cqc_vbd_residuals.py \
+python3 HGTD-analysis/CQC_SQC_com/plot_sqc_cqc_vbd_residuals.py \
   -i SQC_results/CERN/1nd_batch SQC_results/CERN/2nd_batch \
   --level channel-level --output SQC_results/CERN/residual_combine
 ```

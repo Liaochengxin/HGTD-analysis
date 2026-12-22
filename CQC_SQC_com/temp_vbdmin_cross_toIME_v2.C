@@ -3,7 +3,11 @@
 // 文件中保存的vbdmin进行了温度校正
 // Tianyuan Zhang, IHEP  tyzhang@ihep.ac.cn
 
+#include "../SQC/SQCAnalysis.h"
 #include <TH2.h>
+#include <TMath.h>
+#include <TLatex.h>
+#include <TLegend.h>
 #include <TGraph.h>
 #include <TStyle.h>
 #include <TCanvas.h>
@@ -27,42 +31,28 @@
 
 void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
                                 TString addIME = "/mnt/d/HGTD/2nd/20WS0013600003/20WS2036000302-%d.csv", //ProbeCard IME
-                                TString addIHEP = "/mnt/d/HGTD/B36/W3_P2/SweepVoltage0/1-%d.csv",       //Needle IHEP Huairou
+                                TString addIHEP = "/mnt/d/HGTD/SQC_sample/CERN/2nd_batch/B36_3/20WS0013600003/20WS2036000302-%d.csv",       //Needle IHEP Huairou
                                 TString out = "/mnt/d/HGTD/per_pad_2nd/B36/W3_P2/")
 {
     gSystem->mkdir(out, kTRUE);
 
     // ---------- 0. 存储 ----------
     const int NProbe = 15;
-    const int NNeedle = 225;
+    const int NNeedle = sqc::pads;
 
     double ProbeVbd[NProbe + 1] = { 0 };   // 1..15
     bool ProbeVbdValid[NProbe + 1] = { false };
     double ProbeLKG[NProbe + 1] = { 0 };
-    double NeedleVbd[NNeedle + 1] = { 0 };   // 1..225
-    double NeedleLKG[NNeedle + 1] = { 0 };
-
-    int padPosition = 0;
-    double padVbd20C_V = 0.0;
-    double padLeakageCurrent_A = 0.0;
-    TTree padResults("SQC_results", "SQC per-pad Vbd and leakage current");
-    padResults.Branch("pad_position", &padPosition, "pad_position/I");
-    padResults.Branch("vbd_corrected_20C_V", &padVbd20C_V, "vbd_corrected_20C_V/D");
-    padResults.Branch("leakage_current_A", &padLeakageCurrent_A, "leakage_current_A/D");
+    auto needle = sqc::analyze(addIHEP, Tn);
+    const auto& NeedleVbd = needle.vbd;
+    const auto& NeedleLKG = needle.leakage;
 
     double ProbeVbdMin = 1e3;
     double ProbeVbdMin20d = 1e3;
     double ProbeVbdMax = 0;
     double ProbeLKGMin = 1;
     double ProbeLKGMax = 1e-11;
-    double NeedleVbdMin = 1e3;
-    double NeedleVbdMin20d = 1e3;
-    double NeedleVbdMax = 0;
-    double NeedleLKGMin = 1;
-    double NeedleLKGMax = 1e-10;
-    double hime[15] = { 0 };               // 15 列平均漏电流
-
-    int validProbe = 0, validNeedle = 0;
+    int validProbe = 0;
 
     // Tp/Tn 由函数参数传入: Tp=探卡(CQC)测试温度, Tn=探针台(SQC)测试温度
 
@@ -94,39 +84,8 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
         delete g;
     }
 
-    // --- 探针台 225 像素 ✅ 修改：取绝对值 + 读取第1列和第3列 ---
-    for (int idx = 1; idx <= NNeedle; ++idx)
-    {
-        TGraph* g = new TGraph(Form(addIHEP, idx), "%lg,%*lg,%lg");
-        int N = g->GetN();
-        if (!N) { delete g; continue; }
-        double* vx = g->GetX(); double* vy = g->GetY();
-        for (int k = 0; k < N; ++k) {
-            vx[k] = std::abs(vx[k]);   // ✅ 取绝对值
-            vy[k] = std::abs(vy[k]);   // ✅ 取绝对值
-        }
-        double Vbd = Sup;
-        double Vbd20d = Sup;
-        for (int k = 0; k < N - 1; ++k) {
-            if (vy[k] * 1e6 < 0.5 && vy[k + 1] * 1e6 > 0.5) {
-                double vx1 = vx[k + 1], vx2 = vx[k];
-                double vy1 = vy[k + 1], vy2 = vy[k];
-                Vbd = vx2 + (vx1 - vx2) * (0.5 * 1e-6 - vy2) / (vy1 - vy2);
-                Vbd20d = Vbd - (Tn - 20) * 1.1;
-                break;
-            }
-        }
-        if (Vbd20d >= 165 && Vbd20d <= 195) ++validNeedle;
-        NeedleVbd[idx] = Vbd20d;
-        //std::cout << "Pixel " << idx << ": Vbd20d = " << Vbd20d << " V" << std::endl;  //打印每个像素的电压
-        NeedleVbdMin = TMath::Min(NeedleVbdMin, Vbd);
-        NeedleVbdMin20d = TMath::Min(NeedleVbdMin20d, Vbd20d);
-        delete g;
-    }
-
     // ---------- 2. 第二轮：统一偏压测漏电流 ----------
     double VProbe = 0.8 * ProbeVbdMin;
-    double VNeedle = 0.8 * NeedleVbdMin;
 
     // --- 探针卡 ---
     for (int i = 1; i <= NProbe; ++i)
@@ -150,46 +109,6 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
         ProbeLKGMax = TMath::Max(ProbeLKGMax, lkg);
         delete g;
     }
-
-    // --- 探针台 ✅ 修改：取绝对值 + 读取第1列和第3列 ---
-    for (int idx = 1; idx <= NNeedle; ++idx)
-    {
-        TGraph* g = new TGraph(Form(addIHEP, idx), "%lg,%*lg,%lg");
-        int N = g->GetN();
-        if (!N) { delete g; continue; }
-        double* vx = g->GetX(); double* vy = g->GetY();
-        for (int k = 0; k < N; ++k) {
-            vx[k] = std::abs(vx[k]);   // ✅ 取绝对值
-            vy[k] = std::abs(vy[k]);   // ✅ 取绝对值
-        }
-        double lkg = 0;
-        for (int k = 0; k < N - 1; ++k) {
-            if (vx[k] < VNeedle && vx[k + 1] > VNeedle) {
-                double vx1 = vx[k + 1], vx2 = vx[k];
-                double vy1 = vy[k + 1], vy2 = vy[k];
-                lkg = vy2 + (vy1 - vy2) * (VNeedle - vx2) / (vx1 - vx2);
-                break;
-            }
-        }
-        NeedleLKG[idx] = lkg;
-        NeedleLKGMin = TMath::Min(NeedleLKGMin, lkg);
-        NeedleLKGMax = TMath::Max(NeedleLKGMax, lkg);
-
-        // 15 列平均
-        int col = (idx - 1) % 15;
-        hime[col] += lkg;
-        delete g;
-    }
-    double IProbe = ProbeLKGMin;
-    double INeedle = NeedleLKGMin;
-    for (int idx = 1; idx <= NNeedle; ++idx) {
-        padPosition = idx;
-        padVbd20C_V = NeedleVbd[idx];
-        padLeakageCurrent_A = NeedleLKG[idx];
-        padResults.Fill();
-    }
-    // 归一化列平均
-    for (int c = 0; c < 15; ++c) hime[c] /= 15;
 
     // ---------- 3. 绘图 ----------
     TCanvas* c00 = new TCanvas("c00", "VMap", 1000, 500);
@@ -359,7 +278,7 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
     // 列平均
     TCanvas* c3 = new TCanvas("c3", "", 800, 600);
     TH1F* hCol = new TH1F("hCol", "Average I per column @ 0.8VbdMin", 15, 0.5, 15.5);
-    for (int c = 0; c < 15; ++c) hCol->SetBinContent(c + 1, hime[c]);
+    for (int c = 0; c < 15; ++c) hCol->SetBinContent(c + 1, needle.columnMean[c]);
     hCol->Draw();
     c3->SaveAs(out + "ColumnAvg_Sensor.pdf");
 
@@ -390,14 +309,7 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
     for (int j = 1; j <= 225; ++j) {
         if (j % 15 == 0 || (j - 1) % 15 == 0) continue;
         if (j <= 15 || j >= 210) continue;
-        TGraph* g1 = new TGraph(Form(addIHEP, j), "%lg,%*lg,%lg");
-        int N = g1->GetN();
-        double* vx = g1->GetX();
-        double* vy = g1->GetY();
-        for (int k = 0; k < N; ++k) {
-            vx[k] = std::abs(vx[k]);   // ✅ 取绝对值（负数转正）
-            vy[k] = std::abs(vy[k]);   // ✅ 取绝对值（负数转正）
-        }
+        TGraph* g1 = &needle.curves[j];
         g1->Draw("same L");
         g1->SetLineColor((j - 1) % 15 + 2);
         g1->SetTitle(" ;Bias (V) ;Leakage Current (A)");
@@ -411,7 +323,7 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
     c4->SaveAs(out + "IVCurve_Sensor.pdf");
 
     // ---------- 3.5 CQC 通道 vs SQC 逐 pad IV 对比：每通道一个 PDF，左 1 条 CQC(÷15)，右内部 13 条 SQC pad ----------
-    // 通道 ch 对应第 ch 列 (idx-1)%15+1 == ch，与 hime 列平均约定一致
+    // 通道 ch 对应第 ch 列 (idx-1)%15+1 == ch，与 SQC 列平均约定一致
     // 暂时排除外圈 pad（行 1/15）：每列只画内部行 2-14；第 1/15 列整列属外圈，右图画提示文字
     // 注意：TPDF 对 90° 旋转文字渲染有字距 bug（字符重叠），因此这里全部使用横排文字，
     // 风格与 IVCurve_Sensor.pdf 一致（无网格、无竖排 y 轴标题、单位横排在左上角）
@@ -463,11 +375,8 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
         if (ch >= 2 && ch <= 14) {   // 第 1/15 列整列属外圈，无内部 pad
             for (int r = 1; r <= 13; ++r) {   // r=1..13 对应行 14..2；r=0/14 是外圈行 15/1
                 int idx = ch + 15 * r;
-                TGraph* gp = new TGraph(Form(addIHEP, idx), "%lg,%*lg,%lg");
+                TGraph* gp = &needle.curves[idx];
                 int N = gp->GetN();
-                if (!N) { delete gp; continue; }
-                double* vx = gp->GetX(); double* vy = gp->GetY();
-                for (int k = 0; k < N; ++k) { vx[k] = std::abs(vx[k]); vy[k] = std::abs(vy[k]); }
                 if (N > Nmax) Nmax = N;
                 gp->SetLineColor(col13[r - 1]);
                 gp->SetLineWidth(1);
@@ -529,45 +438,18 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
 
     // ---------- 4. 打印汇总 ----------
     std::cout << "ProbeCard  Vbd min = " << ProbeVbdMin20d << std::endl;
-    std::cout << "Needle     Vbd min = " << NeedleVbdMin20d << std::endl;
+    std::cout << "Needle     Vbd min = " << needle.minimum << std::endl;
     std::cout << "Valid  ProbeCard = " << validProbe << "/" << NProbe << std::endl;
-    std::cout << "Valid  Needle    = " << validNeedle << "/" << NNeedle << std::endl;
+    std::cout << "Valid  Needle    = " << needle.valid << "/" << NNeedle << std::endl;
 
     // ---------- 5. 计算并保存 Vbd 统计量 ----------
     TH1F* hProbe = new TH1F("hProbe", "ProbeCard Vbd;Vbd [V];Counts", 100, 0, Sup);
-    TH1F* hNeedle = new TH1F("hNeedle", "Needle Vbd;Vbd [V];Counts", 100, 0, Sup);
     for (int i = 1; i <= 15; ++i) hProbe->Fill(ProbeVbd[i]);
     double meanProbe = hProbe->GetMean();
     double rmsProbe = hProbe->GetRMS();
-    for (int idx = 1; idx <= 225; ++idx) hNeedle->Fill(NeedleVbd[idx]);
-    double meanNeedle = hNeedle->GetMean();
-    double rmsNeedle = hNeedle->GetRMS();
-
-    // 内圈 Needle LKG 最大/最小
-    double innerMax = 1e-11, innerMin = 1e4;
-    for (int idx = 1; idx <= 225; ++idx) {
-        int col = (idx - 1) % 15 + 1;
-        int row = 15 - (idx - 1) / 15;
-        if (col == 1 || col == 15 || row == 1 || row == 15) continue;
-        innerMax = TMath::Max(innerMax, NeedleLKG[idx]);
-        innerMin = TMath::Min(innerMin, NeedleLKG[idx]);
-    }
-    double innerIRatio = (innerMin <= 0) ? 0 : innerMax / innerMin;
-    //次内圈 Needle LKG 最大/最小
-    double inner2Max = 1e-11, inner2Min = 1e4;
-    for (int idx = 1; idx <= 225; ++idx) {
-        int col = (idx - 1) % 15 + 1;
-        int row = 15 - (idx - 1) / 15;
-        if (col == 1 || col == 15 || row == 1 || row == 15 || col == 2 || col == 14 || row == 2 || row == 14) continue;
-        inner2Max = TMath::Max(inner2Max, NeedleLKG[idx]);
-        inner2Min = TMath::Min(inner2Min, NeedleLKG[idx]);
-    }
-    double inner2IRatio = (inner2Min <= 0) ? 0 : inner2Max / inner2Min;
-
     double ProbeIRatio = ProbeLKGMax / ProbeLKGMin;
-    double NeedleLKGIRatio = NeedleLKGMax / NeedleLKGMin;
     std::ofstream csv(out + "crosscheck.csv");
-    csv << "Group,Mean,RMS,VbdMin,RMS/Mean,IRatio,LKGMin,LKGMax,Valid\n";
+    csv << sqc::summaryHeader;
 
     // --- 探针卡 15 通道 ---
     csv << "ProbeCard,"
@@ -580,43 +462,14 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
         << std::scientific << std::setprecision(2) << ProbeLKGMax << ","
         << validProbe << "\n";
 
-    // --- 探针台 225 像素 ---
-    csv << "Needle,"
-        << std::fixed << std::setprecision(2) << meanNeedle << ","
-        << std::fixed << std::setprecision(2) << rmsNeedle << ","
-        << std::fixed << std::setprecision(2) << NeedleVbdMin20d << ","
-        << std::fixed << std::setprecision(2) << (rmsNeedle / meanNeedle * 100) << "%,"
-        << std::fixed << std::setprecision(2) << NeedleLKGIRatio << ","
-        << std::scientific << std::setprecision(2) << NeedleLKGMin << ","
-        << std::scientific << std::setprecision(2) << NeedleLKGMax << ","
-        << validNeedle << "\n";
-
-    csv << "Needle(inner),"
-        << std::fixed << std::setprecision(2) << meanNeedle << ","
-        << std::fixed << std::setprecision(2) << rmsNeedle << ","
-        << std::fixed << std::setprecision(2) << NeedleVbdMin20d << ","
-        << std::fixed << std::setprecision(2) << (rmsNeedle / meanNeedle * 100) << "%,"
-        << std::fixed << std::setprecision(2) << innerIRatio << ","
-        << std::scientific << std::setprecision(2) << innerMin << ","
-        << std::scientific << std::setprecision(2) << innerMax << ","
-        << validNeedle << "\n";
-
-    csv << "Needle(inner2),"
-        << std::fixed << std::setprecision(2) << meanNeedle << ","
-        << std::fixed << std::setprecision(2) << rmsNeedle << ","
-        << std::fixed << std::setprecision(2) << NeedleVbdMin20d << ","
-        << std::fixed << std::setprecision(2) << (rmsNeedle / meanNeedle * 100) << "%,"
-        << std::fixed << std::setprecision(2) << inner2IRatio << ","
-        << std::scientific << std::setprecision(2) << inner2Min << ","
-        << std::scientific << std::setprecision(2) << inner2Max << ","
-        << validNeedle << "\n";
-
+    sqc::writeSummary(csv, needle);
     csv.close();
     std::cout << "CSV saved: crosscheck.csv" << std::endl;
 
     TString outputDir = out;
     while (outputDir.EndsWith("/")) outputDir.Remove(outputDir.Length() - 1);
-    const TString sensorName = gSystem->BaseName(outputDir.Data());
+    TString sensorName = gSystem->BaseName(addIHEP.Data());
+    sensorName.ReplaceAll("-%d.csv", "");
     const TString rootFilePath = outputDir + "/" + sensorName + ".root";
     TFile rootFile(rootFilePath, "RECREATE");
     if (rootFile.IsZombie()) {
@@ -625,7 +478,7 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
     }
 
     rootFile.cd();
-    padResults.Write();
+    sqc::writeTree(needle);
 
     int channelID = 0;
     double channelVbd20C_V = 0.0;

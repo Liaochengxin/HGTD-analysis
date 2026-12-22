@@ -26,7 +26,7 @@ def verify_pairing():
     checked = []
     for site, plan, sample in [('CERN','1nd_batch','1nd_batch_100'),
                                ('CERN','2nd_batch','2nd_batch_95'),
-                               ('IHEP','3nd_batch','3nd_batch_125')]:
+                               ('CERN','3nd_batch','3nd_batch_125')]:
         sample = base / 'CQC_sample/CERN' / sample
         with (sample / 'wafer_temperature_template.csv').open(errors='replace') as stream:
             temps = {r[0].strip(): float(r[1]) for r in csv.reader(stream)
@@ -36,8 +36,9 @@ def verify_pairing():
                 continue
             wafer = sample / r['cqc'].split(':')[1]
             data, = [p for p in wafer.glob('20WS*') if p.is_dir()]
-            number, pos = map(int, r['output_sensor'][1:].split('-P'))
-            serial = f"20WS2{int(r['output_group'][1:]):03d}{number:04d}{pos:02d}"
+            lot, number = map(int, r['output_group'][1:].split('_'))
+            pos = int(r['output_sensor'].split('_')[1])
+            serial = f"20WS2{lot:03d}{number:04d}{pos:02d}"
             old = min(data.glob('*-1.csv')).name.rsplit('-', 1)[0]
             registered = ''
             for attr in wafer.glob('sensor_attributes_template_*.CSV'):

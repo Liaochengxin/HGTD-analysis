@@ -2,7 +2,7 @@
 """Plot SQC Vbd distributions at sensor or pad level.
 
 ``sensor-level`` reads the ``Needle(inner)`` row from each sensor's
-``crosscheck.csv`` and creates separate average, minimum, and RMS plots.
+``sensor_summary.csv`` (legacy ``crosscheck.csv``) and creates separate average, minimum, and RMS plots.
 ``pad-level`` reads per-pad corrected Vbd values from one sensor ROOT file.
 """
 
@@ -22,10 +22,12 @@ VBD_BRANCH = "vbd_corrected_20C_V"
 
 
 def read_sensor_summaries(input_dir: Path) -> dict[str, list[float]]:
-    """Read Needle(inner) Vbd metrics from each sensor crosscheck file."""
-    files = sorted(input_dir.rglob("crosscheck.csv"))
+    """Read Needle(inner) Vbd metrics from each sensor summary."""
+    files = sorted(input_dir.rglob("sensor_summary.csv"))
+    files.extend(path for path in sorted(input_dir.rglob("crosscheck.csv"))
+                 if not path.with_name("sensor_summary.csv").exists())
     if not files:
-        raise FileNotFoundError(f"no crosscheck.csv files found under {input_dir}")
+        raise FileNotFoundError(f"no sensor summaries found under {input_dir}")
 
     values = {column: [] for column, _, _ in SENSOR_METRICS}
     required = {"Group", *(column for column, _, _ in SENSOR_METRICS)}

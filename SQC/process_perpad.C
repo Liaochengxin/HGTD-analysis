@@ -1,8 +1,8 @@
 //-----------------2025.12.31--------------------
 //Tianyuan Zhang, IHEP, tyzhang@ihep.ac.cn
 
-used to determine the breakdown voltage (Vbd) and leakage current (I) characteristics of pixels
-sum the I-V curves of 15 pixels in a column, and plot the summed I-V curve for analysis.
+// used to determine the breakdown voltage (Vbd) and leakage current (I) characteristics of pixels
+// sum the I-V curves of 15 pixels in a column, and plot the summed I-V curve for analysis.
 
 #include <iostream>
 #include <fstream>
@@ -100,7 +100,7 @@ void getRedGradient(int index, int total, int& r, int& g, int& b) {
     }
 }
 
-void plotPerPadColumn(int column, const string& inputDir = ".", const string& outputName = "") {
+void plotPerPadColumn(int column, const string& sensorPrefix, const string& outputName = "") {
     cout << "处理第 " << column << " 列" << endl;
     
     vector<int> pixelIndices;
@@ -118,7 +118,7 @@ void plotPerPadColumn(int column, const string& inputDir = ".", const string& ou
     int processed = 0;
     
     for (int idx : pixelIndices) {
-        string filepath = inputDir + "/1-" + to_string(idx) + ".csv";
+        string filepath = sensorPrefix + "-" + to_string(idx) + ".csv";
         PixelData data;
         data.index = idx;
         
@@ -128,7 +128,7 @@ void plotPerPadColumn(int column, const string& inputDir = ".", const string& ou
                 voltageMap[data.voltages[i]].push_back(data.currents[i]);
             }
             processed++;
-            cout << "  1-" << idx << ".csv: " << data.voltages.size() << " 点" << endl;
+            cout << filepath << ": " << data.voltages.size() << " 点" << endl;
         }
     }
     
@@ -155,9 +155,9 @@ void plotPerPadColumn(int column, const string& inputDir = ".", const string& ou
     // ========== 生成PNG图片 ==========
     string pngName;
     if (outputName.empty()) {
-        pngName = inputDir + "/column_" + to_string(column) + "_plot.png";
+        pngName = sensorPrefix + "_column_" + to_string(column) + "_plot.png";
     } else {
-        pngName = inputDir + "/" + outputName;
+        pngName = outputName;
     }
     
     TCanvas* c1 = new TCanvas("c1", ("Column " + to_string(column) + " IV Curves").c_str(), 1200, 800);
@@ -255,7 +255,7 @@ void plotPerPadColumn(int column, const string& inputDir = ".", const string& ou
     cout << "PNG图片保存至: " << pngName << endl;
     
     // ========== 生成CSV文件 ==========
-    string csvName = inputDir + "/column_" + to_string(column) + "_sum.csv";
+    string csvName = sensorPrefix + "_column_" + to_string(column) + "_sum.csv";
     ofstream csv(csvName);
     csv << "Voltage(V),Total_Current(A)" << endl;
     csv << scientific << setprecision(6);
@@ -274,6 +274,6 @@ void plotPerPadColumn(int column, const string& inputDir = ".", const string& ou
     delete c1;
 }
 
-void process_perpad(int column, const string& inputDir = ".", const string& outputFile = "") {
-    plotPerPadColumn(column, inputDir, outputFile);
+void process_perpad(int column, const string& sensorPrefix, const string& outputFile = "") {
+    plotPerPadColumn(column, sensorPrefix, outputFile);
 }
