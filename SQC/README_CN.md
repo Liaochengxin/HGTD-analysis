@@ -19,7 +19,7 @@ python3 HGTD-analysis/SQC/run_sqc.py \
 输出到 `<output>/CERN/3nd_batch/B10_2/Sensor_01/`。目录非空或缺少原始 pad 文件时停止。只使用 225 份无重复后缀的测量。
 
 - `<serial>.root` 保存 `SQC_results`、`IV_Curves/Pad_001` 至 `Pad_225`、`VbdMap` 和 `LeakageMap`（单位为 V 和 A）。
-- `sensor_summary.csv` 包含 `Needle`、`Needle(inner)`、`Needle(inner2)`。后两组分别去掉最外一圈和两圈，仅影响漏电流极值及比值。
+- `sensor_summary.csv` 包含 `Needle`、`Needle(inner)`、`Needle(inner2)`。后两组分别去掉最外一圈和两圈，仅影响漏电流极值及比值。`FinalStatus`/`SensorClass` 列为 CQC yield 表给出的 sensor class；`run_sqc.py` 会自动标注，`sensor_class.py` 可对整棵结果树（重）标注。
 - `VbdMap.png`（V）和 `LeakageMap.png`（nA）逐 pad 显示整数，`N/C` 表示未跨过阈值。`IV_Full.png` 叠加全部 225 条曲线。
 
 `SQCAnalysis.h` 读取第 1、3 列绝对值，线性插值找到严格跨过 0.5 µA 的首个交点。Vbd 按 1.1 V/°C 修正到 20°C，未跨过阈值保留原有 300 V 标记。漏电流在整片 sensor 最小未修正 Vbd 的 0.8 倍处取值。没有可用交点或偏压不在扫描范围内时停止分析。

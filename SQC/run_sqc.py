@@ -38,6 +38,21 @@ def main():
         subprocess.run(['root', '-l', '-b', '-q', call], stdout=log, stderr=subprocess.STDOUT, check=True)
     if not (output / 'sensor_summary.csv').is_file():
         raise RuntimeError(f'SQC analysis did not finish, see {output / "run_sqc.log"}')
+    # The class is CQC yield metadata, not a SQC result: annotate when the
+    # table is reachable, but never fail the standalone analysis over it.
+    try:
+        from sensor_class import annotate_sensor_summary, find_class, sensor_position
+        cqc_roots = [Path(__file__).resolve().parents[2] / 'CQC_sample' / 'CERN',
+                     Path(__file__).resolve().parents[2] / 'CQC_results' / 'CERN']
+        yield_file, status = find_class([p.resolve() for p in cqc_roots], lot, wafer, pos)
+        if status is None:
+            print(f'warning: no CQC yield table for B{lot}_{wafer}, '
+                  f'sensor_summary.csv left without class', flush=True)
+        else:
+            annotate_sensor_summary(output / 'sensor_summary.csv', status)
+            print(f'sensor class: {status}', flush=True)
+    except (ImportError, ValueError) as error:
+        print(f'warning: could not annotate sensor class: {error}', flush=True)
 
 
 if __name__ == '__main__':
