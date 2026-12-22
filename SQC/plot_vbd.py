@@ -24,8 +24,14 @@ VBD_BRANCH = "vbd_corrected_20C_V"
 def read_sensor_summaries(input_dir: Path) -> dict[str, list[float]]:
     """Read Needle(inner) Vbd metrics from each sensor summary."""
     files = sorted(input_dir.rglob("sensor_summary.csv"))
-    files.extend(path for path in sorted(input_dir.rglob("crosscheck.csv"))
-                 if not path.with_name("sensor_summary.csv").exists())
+    # Legacy layout: crosscheck.csv beside (or instead of) sensor_summary.csv in
+    # the sensor directory. Skip it when the same sensor already has a summary.
+    summary_sensors = {p.parents[1] if p.parent.name == "sqc" else p.parent for p in files}
+    for path in sorted(input_dir.rglob("crosscheck.csv")):
+        sensor = next((p for p in path.parents if p.name.startswith("Sensor_")), path.parent)
+        if sensor not in summary_sensors:
+            files.append(path)
+    files.sort()
     if not files:
         raise FileNotFoundError(f"no sensor summaries found under {input_dir}")
 

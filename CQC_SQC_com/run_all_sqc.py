@@ -141,7 +141,8 @@ def build_plan(cfg):
             print(f"  [warn] {label}: using CQC placeholder data ({source})")
         output_group = f"B{batch}_{wafer}"
         output_sensor = f"Sensor_{pos:02d}"
-        output_dir = output_root / output_group / output_sensor
+        # Cross-check outputs live in their own subdirectory beside sqc/.
+        output_dir = output_root / output_group / output_sensor / "crosscheck"
         plan.append({
             "label": label,
             "output_group": output_group,

@@ -352,7 +352,8 @@ def extract_result_root(path: Path, source: str, output_dir: Path | None = None)
                              "leakage_current_A": row["leakage_current_A"]})
         tables.append(("probe_card_channels.csv", FIELDS, exported))
     else:
-        if re.fullmatch(r"Sensor_\d{2}|W\d+-P\d+", path.parent.name) is None:
+        # Standalone SQC results live in Sensor_<position>/sqc/.
+        if re.fullmatch(r"Sensor_\d{2}|W\d+-P\d+|sqc", path.parent.name) is None:
             raise ValueError(f"expected ROOT file in Sensor_<position>: {path}")
         import uproot
         with uproot.open(path) as saved:

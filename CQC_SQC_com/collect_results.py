@@ -83,8 +83,10 @@ def collect_summary(root, output=None):
     seen = set()
     rows = []
     for path in files:
-        batch = path.parent.parent.parent
-        key = (path.parent.parent.name, path.parent.name)
+        # Accept both <sensor>/crosscheck.csv and <sensor>/crosscheck/crosscheck.csv.
+        sensor_dir = next(p for p in path.parents if p.name.startswith('Sensor_'))
+        batch = sensor_dir.parent.parent
+        key = (sensor_dir.parent.name, sensor_dir.name)
         if batch not in plans:
             plans[batch] = read_manifest(batch / 'sensor_plan.csv')
         if key not in plans[batch]:

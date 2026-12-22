@@ -27,7 +27,7 @@ def main():
     missing = missing_pads(metadata)
     if missing:
         parser.error(f"{metadata.stem}: missing {len(missing)}/225 pads, first missing pad {missing[0]}")
-    output = args.output.resolve() / batch.parent.name / batch.name / f'B{lot}_{wafer}' / f'Sensor_{pos:02d}'
+    output = args.output.resolve() / batch.parent.name / batch.name / f'B{lot}_{wafer}' / f'Sensor_{pos:02d}' / 'sqc'
     output.mkdir(parents=True, exist_ok=True)
     macro = Path(__file__).with_name('analyze_sqc.C').resolve()
     prefix = json.dumps(str(metadata.with_suffix('')))
@@ -37,7 +37,7 @@ def main():
     with (output / 'run_sqc.log').open('w') as log:
         subprocess.run(['root', '-l', '-b', '-q', call], stdout=log, stderr=subprocess.STDOUT, check=True)
     if not (output / 'sensor_summary.csv').is_file():
-        raise RuntimeError(f'SQC analysis did not finish, see {output / "run.log"}')
+        raise RuntimeError(f'SQC analysis did not finish, see {output / "run_sqc.log"}')
 
 
 if __name__ == '__main__':

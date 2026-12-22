@@ -29,14 +29,14 @@ class StandaloneSQC(unittest.TestCase):
             metadata.touch()
             command = [sys.executable, str(REPO / 'SQC/run_sqc.py'), str(metadata),
                        '--temperature', '22', '--output', str(base / 'results')]
-            sensor = base / 'results' / batch / 'Sensor_01'
+            sensor = base / 'results' / batch / 'Sensor_01' / 'sqc'
             for pad in range(1, 226):
                 curve = data / f'{serial}-{pad}.csv'
                 curve.write_text('Voltage(V),Meas_V(V),Current(A)\n'
                                  '0,0,-1e-9\n-140,0,-1e-8\n-150,0,-2e-8\n'
                                  '-179,0,-4e-7\n-181,0,-6e-7\n')
             subprocess.run(command, check=True)
-            path = sensor / f'{serial}.root'
+            path = sensor / f'{serial}_sqc.root'
             self.assertEqual({p.name for p in sensor.glob('*.png')},
                              {'VbdMap.png', 'LeakageMap.png', 'IV_Full.png'})
             with uproot.open(path) as saved:

@@ -103,8 +103,8 @@ def collect_pad_residuals(sqc_dir: Path, sqc_pad_dir: Path,
                           cqc_dir: Path) -> list[dict]:
     """Pair each extracted SQC pad Vbd with its corresponding CQC channel."""
     rows = []
-    for crosscheck in sorted(sqc_dir.glob("B*/*/crosscheck.csv")):
-        batch, wafer, pos = result_identity(crosscheck.parent.parent.name, crosscheck.parent.name)
+    for crosscheck in sorted(sqc_dir.glob("B*/*/*/crosscheck.csv")):
+        batch, wafer, pos = result_identity(crosscheck.parents[2].name, crosscheck.parents[1].name)
         label = f"B{batch:02d}/W{wafer:02d}-P{pos}"
         metadata = sensor_csv(sqc_pad_dir, batch, wafer, pos)
         sqc_csv = metadata.with_name(f"{metadata.stem}_pad_vbd.csv")
