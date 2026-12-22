@@ -28,14 +28,13 @@ def main():
     if missing:
         parser.error(f"{metadata.stem}: missing {len(missing)}/225 pads, first missing pad {missing[0]}")
     output = args.output.resolve() / batch.parent.name / batch.name / f'B{lot}_{wafer}' / f'Sensor_{pos:02d}'
-    if output.exists() and any(output.iterdir()):
-        parser.error(f'output is not empty: {output}')
     output.mkdir(parents=True, exist_ok=True)
     macro = Path(__file__).with_name('analyze_sqc.C').resolve()
     prefix = json.dumps(str(metadata.with_suffix('')))
     call = f'{macro}({prefix},{args.temperature},{json.dumps(str(output))})'
     print(output, flush=True)
-    with (output / 'run.log').open('w') as log:
+    # run_sqc.log: keep separate from the cross-check run.log in shared result dirs.
+    with (output / 'run_sqc.log').open('w') as log:
         subprocess.run(['root', '-l', '-b', '-q', call], stdout=log, stderr=subprocess.STDOUT, check=True)
     if not (output / 'sensor_summary.csv').is_file():
         raise RuntimeError(f'SQC analysis did not finish, see {output / "run.log"}')

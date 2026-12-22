@@ -134,6 +134,17 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
     hV->GetZaxis()->SetTitleFont(42);
     hV->GetZaxis()->SetRangeUser(0, Sup);
     hV->SetStats(kFALSE);
+    // Row/column labels matching the standalone SQC maps: row 1 at the top,
+    // ProbeCard channels CH01-CH15, Needle columns 1-15.
+    for (int i = 1; i <= 15; ++i) {
+        hV->GetXaxis()->SetBinLabel(i, Form("CH%02d", i));
+        hV->GetXaxis()->SetBinLabel(i + 16, Form("%d", i));
+        hV->GetYaxis()->SetBinLabel(i, Form("%d", 16 - i));
+    }
+    hV->GetXaxis()->SetLabelSize(0.02);
+    hV->GetXaxis()->SetLabelFont(62);
+    hV->GetYaxis()->SetLabelSize(0.02);
+    hV->GetYaxis()->SetLabelFont(62);
     for (int i = 1; i <= 15; ++i) {
         for (int r = 1; r <= 15; ++r) hV->Fill(i - 0.5, r - 0.5, ProbeVbd[i]);
     }
@@ -200,6 +211,15 @@ void temp_vbdmin_cross_toIME_v2(double Tp = 20.0, double Tn = 20.0,
     hI->GetZaxis()->SetTitleOffset(1.5);
     hI->GetZaxis()->SetTitleFont(42);
     hI->SetStats(kFALSE);
+    for (int i = 1; i <= 15; ++i) {
+        hI->GetXaxis()->SetBinLabel(i, Form("CH%02d", i));
+        hI->GetXaxis()->SetBinLabel(i + 16, Form("%d", i));
+        hI->GetYaxis()->SetBinLabel(i, Form("%d", 16 - i));
+    }
+    hI->GetXaxis()->SetLabelSize(0.02);
+    hI->GetXaxis()->SetLabelFont(62);
+    hI->GetYaxis()->SetLabelSize(0.02);
+    hI->GetYaxis()->SetLabelFont(62);
     for (int i = 1; i <= 15; ++i) {
         for (int r = 1; r <= 15; ++r) hI->Fill(i - 0.5, r - 0.5, ProbeLKG[i] / 15);
     }

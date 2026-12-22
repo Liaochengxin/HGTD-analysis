@@ -17,3 +17,6 @@ unzipped/
 *_C.d
 *_C_ACLiC_dict.cxx
 *_C_ACLiC_dict_rdict.pcm
+
+# Virtualenv
+.venv/

@@ -2,6 +2,7 @@
 #include <TCanvas.h>
 #include <TColor.h>
 #include <TFile.h>
+#include <TLine.h>
 #include <TText.h>
 #include <TH2.h>
 #include <TSystem.h>
@@ -14,7 +15,8 @@ void analyze_sqc(TString sensorPrefix, double temperature, TString output) {
     if (!output.EndsWith("/")) output += "/";
     gSystem->mkdir(output, true);
     const TString serial = gSystem->BaseName(sensorPrefix);
-    TFile file(output + serial + ".root", "CREATE");
+    // Distinct name so the file can coexist with the cross-check {serial}.root.
+    TFile file(output + serial + "_sqc.root", "RECREATE");
     if (file.IsZombie()) throw std::runtime_error("Cannot create SQC ROOT file");
     sqc::writeTree(result);
     TH2D vmap("VbdMap", serial + ";Column;Row;V_{bd} at 20 C [V]", 15, .5, 15.5, 15, .5, 15.5);
@@ -50,23 +52,28 @@ void analyze_sqc(TString sensorPrefix, double temperature, TString output) {
     double green[] = {.62, .82, .93};
     double blue[]  = {.98, .75, .28};
     TColor::CreateGradientColorTable(3, stops, red, green, blue, 64);
+    TLine line;
+    line.SetLineColor(kBlack);
+    line.SetLineWidth(2);
     TText text;
     text.SetTextAlign(22);
     text.SetTextFont(63);
     text.SetTextColor(kBlack);
-    text.SetTextSize(22);
+    text.SetTextSize(38);
     for (auto* map : {&vmap, &imap}) {
         map->SetStats(false);
-        for (auto* axis : {map->GetXaxis(), map->GetYaxis()}) {
-            for (int bin = 1; bin <= 15; ++bin) axis->SetBinLabel(bin, Form("%d", bin));
-            axis->SetTickLength(0);
+        for (int bin = 1; bin <= 15; ++bin) {
+            map->GetXaxis()->SetBinLabel(bin, Form("%d", bin));
+            // Pad 1 sits in the top row, so row numbers run top to bottom.
+            map->GetYaxis()->SetBinLabel(bin, Form("%d", 16 - bin));
         }
+        for (auto* axis : {map->GetXaxis(), map->GetYaxis()}) axis->SetTickLength(0);
         map->GetZaxis()->SetTitleOffset(1.65);
         for (auto* axis : {map->GetXaxis(), map->GetYaxis(), map->GetZaxis()}) {
             axis->SetLabelFont(62);
             axis->SetTitleFont(62);
-            axis->SetLabelSize(.02);
-            axis->SetTitleSize(.022);
+            axis->SetLabelSize(.03);
+            axis->SetTitleSize(.033);
         }
         map->Write();  // Keep the ROOT leakage map in A, like the per-pad tree.
         if (map == &imap) {
@@ -75,6 +82,11 @@ void analyze_sqc(TString sensorPrefix, double temperature, TString output) {
         }
         map->SetTitle("#bf{" + serial + "}");
         map->Draw("COLZ");
+        // Cell boundaries so individual pads stay visible under the labels.
+        for (int k = 0; k <= 15; ++k) {
+            line.DrawLine(k + .5, .5, k + .5, 15.5);   // vertical
+            line.DrawLine(.5, k + .5, 15.5, k + .5);   // horizontal
+        }
         for (int pad = 1; pad <= sqc::pads; ++pad) {
             const int col = (pad-1) % 15 + 1, row = 15 - (pad-1) / 15;
             const double value = map->GetBinContent(col, row);
